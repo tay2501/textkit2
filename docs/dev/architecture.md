@@ -55,7 +55,7 @@ pipe instead of importing the transform module — see
 
 | Module | Responsibility |
 |--------|----------------|
-| `__main__.py` | Top-level argparse (`_Parser`, `allow_abbrev=False`), transform-command registration from the registry, `clear`/`undo`/`genpass`/`uuid` handlers, UTF-8 I/O setup |
+| `__main__.py` | Top-level argparse (`_Parser`: `allow_abbrev=False`, `_HelpFormatter`); `main()` tries `_transform_parser()` first (one subparser for a registry name/alias) and falls back to `_full_parser()` (every command, completion, unknown-command listing); `clear`/`undo`/`genpass`/`uuid` handlers; UTF-8 I/O setup |
 | `_cli_helpers.py` | Shared CLI I/O: `_read_input`, `_write_output`, `_run_transform`, `_add_io_args`, the undo snapshot before a `-C` write |
 | `_cli_chain.py` / `_cli_dict.py` / `_cli_config.py` / `_cli_stash.py` / `_cli_daemon.py` / `_cli_trace.py` / `_cli_notify.py` | One module per command group (`chain`, `dict`, `config`, `stash`, `daemon`, `trace`, `notify`) |
 | `_cli_catalog.py` | Grouped command listing and "did you mean" for an unknown command; imported only on that error path |
@@ -289,13 +289,14 @@ snapshot first. Snapshots are best-effort and never fail the transform.
 `ClipboardGuard` has two layers: a hidden window restores the held text on
 `WM_CLIPBOARDUPDATE`, and a `WH_KEYBOARD_LL` hook re-asserts it on `Ctrl+V` /
 `Shift+Insert`. The guard recognises its own writes by clipboard owner
-(`GetClipboardOwner()` is its window), never by a flag, and stands down on the
-15th restore within 3 s (`_STORM_LIMIT` / `_STORM_WINDOW`: another tool is
-fighting it).
+(`GetClipboardOwner()` is its window), never by a flag, and stands down instead
+of making a 15th restore within 3 s (`_STORM_LIMIT` / `_STORM_WINDOW`: another
+tool is fighting it).
 
 ## Performance characteristics
 
-Measured on Windows 11, Python 3.13, direct `uv run` invocation.
+Measured on Windows 11. The interpreter and `press` rows were re-measured on
+2026-11-20 with Python 3.15 (`-X importtime`, `.venv\Scripts\python.exe -m press upper hello`).
 
 ### Startup time
 
@@ -304,7 +305,8 @@ Measured on Windows 11, Python 3.13, direct `uv run` invocation.
 | `uv run` process spawn | ~150 ms | Irreducible; use PyInstaller `--onedir` build to eliminate |
 | Python interpreter | ~40 ms | Irreducible |
 | `argcomplete` import | ~13 ms | Only when the shell-completion hook calls press (`_ARGCOMPLETE` set); skipped on a normal run |
-| `press` package code | ~7 ms | Dominated by `argparse` + `commands` setup |
+| `argparse` import | ~15 ms | Standard library; every run needs it |
+| `press` package code | ~5 ms | Mostly the `press.commands` registry (~4 ms). A transform run builds one subparser and imports no `_cli_*` module (`_transform_parser()`); `--help`, `--version` and command groups build the full parser |
 | Any single transform module | 0.4–5 ms | Loaded lazily on first use |
 | `charset_normalizer` (encoding_repair) | ~63 ms | Lazy-loaded; only paid when `fix-encoding` is invoked |
 

@@ -12,10 +12,13 @@ certificate by [SignPath Foundation](https://signpath.org/).
 
 ### Privacy policy
 
-This program will not transfer any information to other networked systems.
+This program will not transfer any information to other networked systems
+unless specifically requested by the user or the person installing or
+operating it.
 press performs **no network I/O** — all transforms run locally on clipboard,
-stdin, or file input. The only files it writes are under `%APPDATA%\press\`:
-its configuration, dictionary, daemon log/PID/status files, the DPAPI-encrypted
+stdin, or file input. The only files it writes are under `%APPDATA%\press\`
+(unless the user names another path with `--file`): its configuration (and
+the `.toml.bak` that `config reset` leaves), dictionary, daemon log/PID/status files, the DPAPI-encrypted
 `stash.txt` / `undo.txt` slots, and the `trace` / `notify-off` marker files.
 
 ---

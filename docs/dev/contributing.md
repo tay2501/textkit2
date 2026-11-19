@@ -24,8 +24,9 @@ uv run mypy press/ --num-workers 4
 uv run mypy press/ --platform linux   # CI type-checks on Ubuntu only
 ```
 
-mypy runs in strict mode plus `truthy-bool`, `redundant-expr` and
-`possibly-undefined`. Win32-only function bodies start with
+mypy runs in strict mode with `warn_unreachable` and `strict_equality`, plus
+the `truthy-bool`, `redundant-expr`, `possibly-undefined` and
+`explicit-override` error codes. Win32-only function bodies start with
 `if sys.platform != "win32": raise OSError(...)` so the Linux lane prunes them;
 do not add `# type: ignore` for platform code — it becomes an unused-ignore
 error on the other platform.

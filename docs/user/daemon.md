@@ -69,8 +69,9 @@ Ctrl+Alt+K, then h o        # guard off (tray icon back to normal)
 
 The guard also ends when the daemon exits, and it stands down on its own —
 with a tray notification — if another resident tool (a clipboard history
-manager, a sync agent) keeps rewriting the clipboard: 15 restores within
-3 seconds means two tools are fighting, and press gives way rather than loop.
+manager, a sync agent) keeps rewriting the clipboard: a 15th restore
+within 3 seconds means two tools are fighting, and press gives way instead of
+making it.
 
 | Layer | Mechanism | Config (`[hold]`) |
 |---|---|---|

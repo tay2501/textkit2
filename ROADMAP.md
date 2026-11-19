@@ -1,6 +1,6 @@
 # press — Roadmap
 
-**Current version:** 0.5.0 (unreleased; last tag v0.3.0) — updated 2026-11-06
+**Current version:** 0.5.0 (unreleased; last tag v0.3.0) — updated 2026-11-20
 **Status:** Beta (`Development Status :: 4 - Beta`)
 
 ---
@@ -69,7 +69,7 @@ Items that require user feedback or external dependencies before committing.
 
 - **Crash recovery / watchdog**: auto-restart daemon up to 5 times / 60 s with exponential backoff + jitter; `press daemon reset-failed` to clear terminal failed state (deferred from v0.4.0).
 - **Non-blocking daemon logging**: `QueueHandler` + `QueueListener` for hotkey-callback-safe log writes (Python logging cookbook pattern; avoids blocking the pynput OS thread on disk I/O).
-- **`argparse.deprecated=True`** after v1.0.0 only: until then renames delete the old spelling outright (no production users yet).
+- **`deprecated=True` on `add_parser`/`add_argument`** (argparse, Python 3.13+) after v1.0.0 only: until then renames delete the old spelling outright (no production users yet).
 - **macOS / Linux support** — `pynput` already supports both; main blocker is `pystray` on Linux (AppIndicator dependency). Deferred to after v1.0.0.
 - **Python 3.16** — admitted only after an allow-failure CI lane and a real-hardware daemon check prove pystray/pynput work.
 - **PowerShell completion** — currently limited to bash/zsh/fish via `argcomplete`. Full PS7 support may require migrating to `typer` (pending startup-time measurement on HDD).

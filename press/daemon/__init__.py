@@ -9,13 +9,16 @@ Module layout::
 
     _backends.py   pystray/pynput seam (the only importers of those libraries)
     _tray.py       tray icon image generation (Pillow)
-    _hotkeys.py    prefix hotkey, leader-key state machine, worker thread
+    _hotkeys.py    prefix hotkey, leader-key listener, worker thread
+    _sequence.py   pure typed-sequence resolution rules (stdlib only)
     _dispatch.py   CommandDispatcher — clipboard transforms
-    _lifecycle.py  singleton mutex, PID/status files, stop/status commands
+    _notifications.py  whether a tray notification may be shown now
+    _pipe.py       named-pipe server for CLI delegation
+    _lifecycle.py  singleton mutex, PID/status files, start/stop/status
     _logs.py       rotating log setup and the ``daemon logs`` command
     _service.py    run_daemon — wires everything together
 
-The four public functions below are the daemon's entire external surface,
+The five public functions below are the daemon's entire external surface,
 consumed by :mod:`press._cli_daemon`.
 """
 
