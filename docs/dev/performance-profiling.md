@@ -90,10 +90,12 @@ to stderr:
 ```console
 $ press trace on
 $ press upper hello
-HELLO
-press: trace read=0.0ms delegate=0.0ms transform=2.6ms write=0.0ms
+HELLOpress: trace read=0.0ms delegate=0.0ms transform=2.6ms write=0.0ms
 $ press trace off
 ```
+
+The transform output has no trailing newline, so the trace line follows it
+directly.
 
 | Stage | What it covers |
 |---|---|
@@ -121,8 +123,12 @@ measurement, mean/σ/min/max, and comparison of several commands in one table.
 hyperfine -N --warmup 3 --runs 30 `
   --export-markdown "$out\cli-local.md" `
   ".venv/Scripts/python.exe -m press upper hello" `
-  ".venv/Scripts/python.exe -m press --version"
+  ".venv/Scripts/python.exe -c pass"
 ```
+
+`-c pass` is the interpreter-only floor. Do not use `press --version` as a
+baseline: since the single-subparser change it builds the full parser (all
+`_cli_*` modules, about 3x the file opens of `press upper`).
 
 - **Use forward slashes in the command string.** hyperfine splits it with
   POSIX shell-word rules, where an unquoted `\` escapes the next character —
@@ -148,8 +154,11 @@ hyperfine -N --warmup 3 --runs 30 `
 - Without hyperfine, `Measure-Command { .venv\Scripts\python.exe -m press upper hello }`
   gives a single sample — repeat it and discard the first.
 
-`test/perf/test_startup.py::TestStartupWallTime` is the CI guard for this
-number (`press --version` ≤ 2.0 s after one warm-up).
+`test/perf/test_startup.py::TestStartupWallTime` guards `press --version`
+(≤ 2.0 s after one warm-up), which takes the full-parser path, not the
+single-transform path that `press upper` takes.
+`TestStartupFileIo::test_transform_run_file_open_budget` is the guard for the
+transform path.
 
 ### 3. Import time — `-X importtime`
 
@@ -223,16 +232,21 @@ On Python 3.15 `cProfile` is an alias of the new `profiling.tracing` module
 and stays supported; the pure-Python `profile` module is deprecated (removal
 in 3.17) — do not use it.
 
-Python 3.15 also ships a statistical profiler, `profiling.sampling`, that
-adds almost no overhead to the target. A CLI call is short, so raise the
-sampling rate from the default 1 kHz:
+Python 3.15 also ships a statistical profiler, `profiling.sampling`. It is
+not useful for a single CLI call: a run of a few tens of milliseconds ends
+before the profiler collects usable samples (tried: no output file was
+written), and the CPython docs recommend `profiling.tracing` for programs
+that finish in under a second. To sample the CLI's work, loop it in a script
+and profile that:
 
 ```powershell
-.venv\Scripts\python.exe -m profiling.sampling run -r 20khz --flamegraph -o "$out\cli.html" -m press upper hello
+Set-Content "$out\loop.py" "from press.commands import run_command`nfor _ in range(500): run_command('upper', 'hello world ' * 100)"
+.venv\Scripts\python.exe -m profiling.sampling run -r 20khz --flamegraph -o "$out\cli.html" "$out\loop.py"
 ```
 
 It requires Python 3.15+ (the profiler and the target must be the same minor
-version). On 3.13/3.14 use `cProfile`, or `py-spy record -- python -m press …`.
+version). On 3.13/3.14 use `cProfile`, or `py-spy record` on the same loop
+script.
 
 ### 6. A single transform — `timeit` and `test/perf`
 
@@ -353,7 +367,7 @@ The PID is in `%APPDATA%\press\press.pid` and in `press daemon status --json`
 (`"pid"`). It is the interpreter that runs press, also when it was started
 through a venv launcher.
 
-**py-spy** (any supported Python, including 3.13–3.15; `uv tool install py-spy`):
+**py-spy** (3.13 needs ≥ 0.4.0, 3.14 ≥ 0.4.2, 3.15 ≥ 0.4.3; `uv tool install py-spy`):
 
 ```powershell
 $daemonPid = Get-Content "$env:APPDATA\press\press.pid"
@@ -430,7 +444,7 @@ slow disk.
   ```console
   wpr -start GeneralProfile -start FileIO
   # reproduce the slow action a few times
-  wpr -stop "%TEMP%\press-perf\out\press-slow.etl" "press hotkey slow"
+  wpr -stop "$env:TEMP\press-perf\out\press-slow.etl" "press hotkey slow"
   ```
 
   `wpr -profiles` lists the built-in profiles; `wpr -cancel` discards a
@@ -459,7 +473,7 @@ measure different things.
 
 ## References
 
-Checked 2026-10-29.
+Checked 2026-11-20.
 
 - CPython 3.15 — [`profiling`](https://docs.python.org/3.15/library/profiling.html),
   [`profiling.sampling`](https://docs.python.org/3.15/library/profiling.sampling.html),
@@ -467,7 +481,7 @@ Checked 2026-10-29.
   [`timeit`](https://docs.python.org/3/library/timeit.html),
   [audit events](https://docs.python.org/3/library/audit_events.html),
   [logging HOWTO — Optimization](https://docs.python.org/3/howto/logging.html#optimization)
-- [py-spy](https://github.com/benfred/py-spy) 0.4.2 (supports CPython 3.3–3.15)
+- [py-spy](https://github.com/benfred/py-spy) 0.4.4 (CPython 3.15 support since 0.4.3)
 - [hyperfine](https://github.com/sharkdp/hyperfine)
 - [PyInstaller — specifying Python interpreter options](https://pyinstaller.org/en/stable/spec-files.html#specifying-python-interpreter-options)
 - Microsoft — [Process Monitor](https://learn.microsoft.com/en-us/sysinternals/downloads/procmon),
