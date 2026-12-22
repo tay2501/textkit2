@@ -85,7 +85,7 @@ jobs:
           uvx --from "bandit[toml]" bandit -r press/ -f sarif -o bandit-report.sarif || true
 
       - name: Upload Bandit SARIF to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         if: always() && hashFiles('bandit-report.sarif') != ''
         with:
           sarif_file: bandit-report.sarif
@@ -108,7 +108,7 @@ jobs:
           semgrep --config=auto --sarif --output=semgrep-report.sarif . || true
 
       - name: Upload Semgrep SARIF to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         if: always() && hashFiles('semgrep-report.sarif') != ''
         with:
           sarif_file: semgrep-report.sarif
