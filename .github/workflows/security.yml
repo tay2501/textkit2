@@ -8,10 +8,9 @@ on:
   schedule:
     - cron: '0 6 * * 1'  # Weekly on Mondays at 6 AM UTC
 
+# Read-only by default; only the jobs that upload SARIF may write findings.
 permissions:
-  actions: read
   contents: read
-  security-events: write
 
 jobs:
   osv-scanner:
@@ -67,6 +66,9 @@ jobs:
   bandit-security:
     name: Bandit Security Linter
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write  # upload SARIF
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,12 +87,14 @@ jobs:
       - name: Run Bandit security linter
         # Advisory by design (SAST false-positive rate is high); findings
         # surface in the GitHub Security tab via the SARIF upload below.
+        # --exit-zero ignores findings only.  Never use `|| true`: it also hid
+        # that Bandit could not start without its `sarif` extra.
+        # Dependabot does not bump uvx pins; take new versions from PyPI.
         run: |
-          uvx --from "bandit[toml]" bandit -r press/ -f sarif -o bandit-report.sarif || true
+          uvx --from "bandit[sarif]==1.9.4" bandit -r press/ -f sarif -o bandit-report.sarif --exit-zero
 
       - name: Upload Bandit SARIF to GitHub Security tab
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
-        if: always() && hashFiles('bandit-report.sarif') != ''
         with:
           sarif_file: bandit-report.sarif
           category: bandit
@@ -98,8 +102,13 @@ jobs:
   semgrep:
     name: Semgrep Security Analysis
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write  # upload SARIF
     container:
-      image: semgrep/semgrep
+      # Pinned by digest; the tag is only a label.  Dependabot does not bump it:
+      # take the new tag's index digest from hub.docker.com/r/semgrep/semgrep/tags.
+      image: semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
     if: (github.actor != 'dependabot[bot]')
     steps:
       - name: Checkout repository
