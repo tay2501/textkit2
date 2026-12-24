@@ -123,12 +123,15 @@ jobs:
       - name: Run Semgrep
         # Advisory by design (SAST false-positive rate is high); findings
         # surface in the GitHub Security tab via the SARIF upload below.
+        # `semgrep scan` exits 0 even with findings (no `--error`), so a nonzero
+        # exit means the scan itself failed and must fail the job.
         run: |
-          semgrep --config=auto --sarif --output=semgrep-report.sarif . || true
+          semgrep scan --config=auto --sarif --output=semgrep-report.sarif .
 
+      # Only after a successful scan: a failed one still writes a SARIF file with
+      # no results, and uploading that would close the open alerts.
       - name: Upload Semgrep SARIF to GitHub Security tab
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
-        if: always() && hashFiles('semgrep-report.sarif') != ''
         with:
           sarif_file: semgrep-report.sarif
           category: semgrep
