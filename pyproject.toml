@@ -75,6 +75,13 @@ dev = [
 requires      = ["hatchling>=1.33.0"]  # 1.27+ implements PEP 639 license expressions
 build-backend = "hatchling.build"
 
+[tool.uv]
+# An older uv refuses to run here: 0.13.4 drops the compromised emSign root
+# certificate from uv's bundled CAs (GHSA-hq85-5cpj-mr62).  Never raise this
+# past the uv in dependabot-core's uv/Dockerfile (0.13.7 as of 2026-12-25), or
+# every Dependabot update PR for this project fails.
+required-version = ">=0.13.4"
+
 [tool.hatch.build.targets.wheel]
 packages = ["press"]
 
