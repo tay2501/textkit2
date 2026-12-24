@@ -54,7 +54,11 @@ jobs:
         # CI red. Suppress a confirmed false positive with
         # `--ignore-vuln <ID>` and document why next to the flag.
         run: |
-          uv run pip-audit --format json --output pip-audit-report.json
+          # CVE-2026-137940: Pillow ImageMath integer division can crash.  No fixed
+          # release yet (13.1.0 is planned for 2027-01-02), and neither press,
+          # pystray nor pynput uses ImageMath.  Remove this flag together with
+          # osv-scanner.toml, whose expiry date turns CI red as the reminder.
+          uv run pip-audit --ignore-vuln CVE-2026-137940 --format json --output pip-audit-report.json
 
       - name: Upload pip-audit report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
