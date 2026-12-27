@@ -36,7 +36,7 @@ design. For a space instead, replace the breaks: `press replace -e '\r?\n' -r ' 
 
 | Command | Alias | Options | Effect |
 |---|---|---|---|
-| `sort` | `st` | `-r`/`--reverse`, `-n`/`--numeric-sort`, `-f`/`--ignore-case` | Locale-aware sort (`locale.strcoll`). As in GNU `sort -n`, `-n` compares each line's leading number, a line without one counts as 0, and ties compare the whole line |
+| `sort` | `st` | `-r`/`--reverse`, `-n`/`--numeric-sort`, `-f`/`--ignore-case` | Locale-aware sort (`locale.strxfrm`). As in GNU `sort -n`, `-n` compares each line's leading number, a line without one counts as 0, and ties compare the whole line |
 | `dedupe` | | `-i`/`--ignore-case`, `--adjacent` | Drop duplicate lines anywhere, keep first occurrence and order; NFC-equivalent lines count as equal; `--adjacent` = GNU `uniq` (repeats next to each other only) |
 | `reverse-lines` | `tac`, `rl` | | Reverse line order |
 | `number-lines` | `nl` | `--starting-line-number N`, `-s`/`--number-separator STRING` | Prefix line numbers (default: from 1, TAB-separated). Long names as in GNU `nl`; unlike `nl`, blank lines are numbered and numbers are not padded |
@@ -61,7 +61,7 @@ design. For a space instead, replace the breaks: `press replace -e '\r?\n' -r ' 
 |---|---|---|
 | `base64-encode` / `base64-decode` | `be` / `bd` | `Hello` ↔ `SGVsbG8=` |
 | `url-encode` / `url-decode` | `urle` / `urld` | `a b&c` ↔ `a%20b%26c` |
-| `unicode-escape` / `unicode-unescape` | `ue` / `uu` | `テスト` ↔ `テスト` |
+| `unicode-escape` / `unicode-unescape` | `ue` / `uu` | `テスト` ↔ `\u30c6\u30b9\u30c8` |
 | `html-escape` / `html-unescape` | `he` / `hu` | `<div>&` ↔ `&lt;div&gt;&amp;` |
 | `fix-encoding` | `fe` | Repair mojibake by re-detecting the original encoding (`--threshold N`) |
 
@@ -94,7 +94,7 @@ output the input unchanged instead.
 | `replace` | `rp` | `-e`/`--regexp PATTERN` (required, repeatable), `-r`/`--replace TEXT`, `-i`/`--ignore-case`, `-F`/`--fixed-strings` | Flags as in grep/ripgrep. Several `-e` replace any of them. The replacement uses Python/sed group references (`\1`, `\g<name>`), not ripgrep's `$1`; omitting `-r` deletes matches; `-F` makes patterns and replacement literal |
 | `hash` | `hs` | `-a`/`--algorithm NAME` | Hex digest of the UTF-8 bytes as-is (default `sha256`). Flag as in GNU `cksum`, but `NAME` is a Python `hashlib` name (`sha256`, `sha3_256`, `md5`, …) |
 | `count` | `wc` | | chars, non-space, words, lines, UTF-8 bytes (`non-space` suits Japanese manuscripts) |
-| `slug` | `sl` | `--unicode` | `Hello, World! Café` → `hello-world-cafe`; `--unicode` keeps Japanese |
+| `slug` | `sl` | `-u`/`--unicode` | `Hello, World! Café` → `hello-world-cafe`; `--unicode` keeps Japanese |
 | `unix-to-date` | `ut` | `-u`/`--utc` | Unix time per line (s/ms auto-detected) → ISO 8601, local time by default |
 | `date-to-unix` | | `--ms` | ISO 8601 per line → Unix seconds; no offset = local time |
 

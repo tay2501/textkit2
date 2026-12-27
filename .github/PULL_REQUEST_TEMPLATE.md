@@ -27,7 +27,7 @@ Brief description of the changes.
 
 ### Components Modified
 - [ ] `press/` - Core package
-- [ ] `press/commands.py` - Command registry (add here for new simple transforms)
+- [ ] `press/commands.py` - Command registry (simple, parametric and special commands)
 - [ ] `press/transforms/` - Text transformation modules
 - [ ] `press/clipboard.py` - Clipboard integration
 - [ ] `press/__main__.py` - CLI parser + entry point
@@ -35,8 +35,11 @@ Brief description of the changes.
 - [ ] `press/_cli_dict.py` - dict command group
 - [ ] `press/_cli_config.py` - config command group
 - [ ] `press/_cli_daemon.py` - daemon command group
+- [ ] `press/_cli_*.py` (other) - stash / chain / trace / notify / catalog
+- [ ] `press/keystrokes.py` - Input synthesis (`type`)
+- [ ] `press/_pipe.py` - Named-pipe client (CLI → daemon delegation)
 - [ ] `press/config.py` - Configuration loader and management
-- [ ] `press/daemon.py` - Daemon / hotkey dispatch
+- [ ] `press/daemon/` - Daemon package (tray, hotkeys, dispatch, pipe server)
 - [ ] `test/` - Tests
 - [ ] `docs/` - Documentation
 - [ ] `CHANGELOG.md` - Changelog entry added
@@ -76,7 +79,7 @@ Brief description of the changes.
 ### Testing
 - [ ] `uv run pytest` passes
 - [ ] `uv run ruff check .` passes
-- [ ] `uv run mypy .` passes
+- [ ] `uv run mypy press/` passes
 - [ ] `uv run ruff format --check .` passes
 
 ### Documentation

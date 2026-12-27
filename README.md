@@ -14,8 +14,8 @@ hotkeys in any application.
 
 ## Install
 
-Requires Windows 11, Python 3.13+ and [uv](https://docs.astral.sh/uv/) — or no
-Python at all with the `press.exe` attached to each
+Requires Windows 11, Python 3.13–3.15 and [uv](https://docs.astral.sh/uv/) — or no
+Python at all with the `press-windows-x64.zip` (a `press.exe` build) attached to each
 [GitHub Release](https://github.com/tay2501/textkit2/releases) (with `SHA256SUMS.txt`).
 
 ```bash

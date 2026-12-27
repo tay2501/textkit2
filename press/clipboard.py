@@ -406,9 +406,9 @@ if sys.platform == "win32":
 
     # Layer-1 conflict detection: if another resident tool (clipboard history
     # manager, sync agent) also rewrites the clipboard, mutual restores
-    # ping-pong indefinitely.  More than _STORM_LIMIT restores within
-    # _STORM_WINDOW seconds triggers on_storm so the guard can auto-release
-    # instead of fighting forever.
+    # ping-pong indefinitely.  The _STORM_LIMIT-th restore attempt within
+    # _STORM_WINDOW seconds triggers on_storm instead of restoring, so the
+    # guard can auto-release instead of fighting forever.
     _STORM_LIMIT = 15
     _STORM_WINDOW = 3.0
 

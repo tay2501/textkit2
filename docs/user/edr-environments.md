@@ -32,7 +32,7 @@ none of the known agents were found — not necessarily that none exist.
 | Symptom | Likely cause | What helps |
 |---|---|---|
 | Every CLI call is slow | EDR/DLP scans each process launch + every file the interpreter opens | **Start the daemon** (below). Hotkeys skip process startup entirely, and the CLI automatically hands its work to the daemon too |
-| `fix-encoding` is much slower than other commands | It imports `charset_normalizer` — 155 file opens versus 55 | Start the daemon; delegation makes every command cost the same |
+| `fix-encoding` is much slower than other commands | It imports `charset_normalizer` — about 50 file opens versus about 30 for `press upper` (Python 3.15) | Start the daemon; delegation makes every command cost the same |
 | Only the *first* call is slow, later calls are fast | Antivirus on-access scan cache (normal) | Nothing needed; avoid `--onefile` builds, which re-extract and re-scan every run |
 | Transforms themselves feel delayed | DLP evaluates every clipboard read/write | Ask IT whether press can be trusted; keep transforms via daemon (one process = one trust decision) |
 | Hold/ClipboardGuard misbehaves, or security alerts appear | DLP also hooks paste keys and the clipboard — same hooks press uses | Set `intercept_paste_keys = false` (below); verify hold behavior on a monitored machine before relying on it |
@@ -107,7 +107,7 @@ press trace: CLI-standalone runs will also print timing to stderr
 
 $ press daemon logs --level debug
 2026-08-05T10:15:03 DEBUG    hotkey.wait_stopped elapsed_ms=812.40
-2026-08-05T10:15:03 DEBUG    pipe.transform elapsed_ms=4.12
+2026-08-05T10:15:03 DEBUG    clipboard.get elapsed_ms=2.10
 2026-08-05T10:15:03 DEBUG    transform.run elapsed_ms=0.85 cmd=upper chars=340
 2026-08-05T10:15:03 DEBUG    clipboard.set elapsed_ms=2.01
 
@@ -126,7 +126,7 @@ breakdown straight to the console instead of the log file:
 $ press trace on
 $ press upper
 PRESSED
-press: trace read=1.2ms delegate=3.4ms transform=0.8ms write=0.5ms
+press: trace read=1.2ms delegate=0.0ms transform=0.8ms write=0.5ms
 ```
 
 Turn tracing off (`press trace off`) once you're done — it adds a
@@ -141,13 +141,19 @@ slow), the official CPython diagnostic is:
 $ python -X importtime -m press upper
 ```
 
+Developers working on a speed-up: [Performance profiling](../dev/performance-profiling.md)
+covers the full measurement procedure for the CLI and the daemon, including
+sampling profilers and system-level tracing.
+
 ## Why press is built this way
 
-press keeps its CLI dependency-free and imports transform modules lazily —
+press keeps the CLI's dependencies few (`jaconv`, `charset-normalizer`,
+`argcomplete`, each imported only by the command or shell hook that needs it)
+and imports transform modules lazily —
 each file open is one scan opportunity for a monitoring agent, so fewer
 opens means less added latency. When a daemon is available the CLI skips
 the transform import altogether, which caps every command at the same cost
-(≈55 opens, measured on CPython 3.13) rather than paying for whatever that
+(the CLI's own startup plus the pipe client's imports) rather than paying for whatever that
 command happens to import. Release builds use PyInstaller `--onedir`
 specifically so antivirus scan caches stay valid between runs. A startup
 performance test suite (`test/perf/`) guards these properties.
