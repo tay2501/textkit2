@@ -18,6 +18,13 @@ Download `press-windows-x64.zip` from [GitHub Releases](https://github.com/tay25
 verify it against `SHA256SUMS.txt`, unpack it, and add the `press` folder to `PATH`.
 The executable includes the daemon.
 
+With the [GitHub CLI](https://cli.github.com/) you can also prove that the file was
+built by this repository's release workflow:
+
+```bash
+gh attestation verify press-windows-x64.zip --repo tay2501/textkit2 --signer-workflow tay2501/textkit2/.github/workflows/release.yml
+```
+
 ## Option B — from source with uv
 
 ```bash

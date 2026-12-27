@@ -1,0 +1,8 @@
+# Exceptions for the OSV-Scanner job in .github/workflows/security.yml.
+# Keep each one in step with pip-audit's --ignore-vuln flags there, and give it
+# an expiry date so a forgotten exception fails CI instead of lasting.
+
+[[IgnoredVulns]]
+id = "CVE-2026-137940"
+effectiveUntil = 2027-01-09
+reason = "Pillow ImageMath crash: no fixed release until 13.1.0 (planned 2027-01-02); press, pystray and pynput never use ImageMath"
