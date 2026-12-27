@@ -16,8 +16,8 @@ press config reset      # back to defaults, with a .toml.bak backup; asks first
 
 `reset` takes `--section hotkeys | sql_in | trim | dictionary | ui | hold | type | pipelines`
 to reset one section, and `-y/--yes` to skip the question (required in a script,
-where stdin is not a terminal). `list` and `validate` also take `--file PATH`,
-which must exist.
+where stdin is not a terminal). `list`, `validate` and `reset` also take
+`--file PATH`; for `list` and `validate` the file must exist.
 
 ## Full example
 

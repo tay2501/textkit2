@@ -2,7 +2,7 @@
 
 This document records the coding conventions for `press` and the rationale
 behind each. All rules derive from **Effective Python** (Brett Slatkin, 3rd ed.)
-and the project's own `CLAUDE.md`.
+and the project's own conventions, recorded here.
 
 ---
 

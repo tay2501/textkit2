@@ -18,8 +18,12 @@ Ctrl+Alt+K   then   h o     →  hold
 Ctrl+Alt+K   then   t y     →  type        (see below)
 ```
 
-There is no table of key assignments to memorise: **if the CLI accepts the
-name, you can type it after the prefix.** Run `press --help` for the full list.
+There is no table of key assignments to memorise: **every transform name or
+alias the CLI accepts can be typed after the prefix**, and so can `clear`
+(`cl`), `undo`, `dict`, `hold`, `type`, the `notify-off`/`notify-on` switch
+and your `[pipelines]` names. Run `press --help` for the transforms. Command
+groups (`config`, `daemon`, `stash`, `trace`, `notify`) and the few commands
+listed [below](#commands-that-are-not-available-from-a-hotkey) are CLI-only.
 
 ## How a name is resolved
 
@@ -111,7 +115,7 @@ than typing `Ctrl+Enter` where you meant `Enter`. Let go of the prefix chord.
 
 ## Commands that are not available from a hotkey
 
-`genpass`, `uuid`, and `chain` are CLI-only:
+`genpass`, `uuid`, `chain`, and `stash` are CLI-only:
 
 - **`genpass`** writes with the Windows "sensitive content" marks, which
   deliberately suppress the undo snapshot. A mistyped sequence would replace
@@ -119,6 +123,8 @@ than typing `Ctrl+Enter` where you meant `Enter`. Let go of the prefix chord.
 - **`uuid`** ignores the clipboard rather than transforming it.
 - **`chain`** needs a pipeline name as an argument — and pipeline names are
   already typeable directly (see above).
+- **`stash`** keeps its slot in a file the daemon does not own; the hotkey
+  counterpart is `hold`, which protects the clipboard in memory instead.
 
 ## When a sequence runs nothing
 
