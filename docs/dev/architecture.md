@@ -160,6 +160,7 @@ added to a registry row works in the CLI, the daemon, the pipe server and
   │  prefix chord pressed simultaneously (default: Ctrl+Alt+K)
   ▼
 [TYPING]  ─── 2 s inactivity, Esc, or 10 s hard limit ──→ [IDLE]
+  │  (a complete name that a longer one extends runs after 1 s)
   │  keys accumulate: a [hotkeys.bindings] entry on the first key,
   │  otherwise a command name or alias ("t","m" → trim)
   ▼

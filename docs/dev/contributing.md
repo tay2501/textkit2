@@ -107,8 +107,11 @@ uv run pytest
 ```
 
 CI (`.github/workflows/ci.yml`) runs the same steps on Ubuntu and Windows ×
-Python 3.13 / 3.14 / 3.15; `security.yml` (OSV-Scanner, pip-audit, Bandit,
-Semgrep), `codeql.yml` and `dependency-review.yml` gate the build as well.
+Python 3.13 / 3.14 / 3.15. A known CVE found by OSV-Scanner or pip-audit
+(`security.yml`), and a new dependency with a disallowed license or a
+high-severity advisory (`dependency-review.yml`), fail the build too. Findings from Bandit, Semgrep,
+`codeql.yml` and `zizmor.yml` (which audits the workflows) go to the Security
+tab without failing it.
 A pip-audit / OSV failure means a locked dependency has a known CVE — run
 `uv lock --upgrade-package <name>`, do not silence the scanner.
 

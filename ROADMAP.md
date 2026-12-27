@@ -1,6 +1,6 @@
 # press — Roadmap
 
-**Current version:** 0.5.0 (unreleased; last tag v0.3.0) — updated 2026-11-20
+**Current version:** 0.5.0 (unreleased; last tag v0.3.0) — updated 2026-12-27
 **Status:** Beta (`Development Status :: 4 - Beta`)
 
 ---
