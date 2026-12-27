@@ -240,9 +240,13 @@ that finish in under a second. To sample the CLI's work, loop it in a script
 and profile that:
 
 ```powershell
-Set-Content "$out\loop.py" "from press.commands import run_command`nfor _ in range(500): run_command('upper', 'hello world ' * 100)"
+Set-Content "$out\loop.py" "from press.commands import run_command`nfor _ in range(200_000): run_command('upper', 'hello world ' * 100)"
 .venv\Scripts\python.exe -m profiling.sampling run -r 20khz --flamegraph -o "$out\cli.html" "$out\loop.py"
 ```
+
+If it reports `No interpreter state found` or saves no file, the loop ended
+before the profiler could attach: raise the count until the script runs for a
+few tenths of a second or longer (500 iterations take only about 2 ms).
 
 It requires Python 3.15+ (the profiler and the target must be the same minor
 version). On 3.13/3.14 use `cProfile`, or `py-spy record` on the same loop
@@ -473,7 +477,7 @@ measure different things.
 
 ## References
 
-Checked 2026-11-20.
+Checked 2026-12-27.
 
 - CPython 3.15 — [`profiling`](https://docs.python.org/3.15/library/profiling.html),
   [`profiling.sampling`](https://docs.python.org/3.15/library/profiling.sampling.html),
