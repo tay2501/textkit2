@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from press.transforms.dictionary import load_tsv
+from press.transforms.dictionary import load_tsv, parse_entry
 
 if TYPE_CHECKING:
     from press.config import DictionaryConfig
@@ -82,18 +82,35 @@ def add_entry(key: str, value: str, path: Path) -> None:
         key: Dictionary key to add.
         value: Corresponding value.
         path: Path to the TSV file.
+
+    Raises:
+        ValueError: When the entry would not read back as written.
     """
+    line = f"{key}\t{value}"
+    if len(line.splitlines()) != 1 or parse_entry(line) != (key, value):
+        raise ValueError(
+            "key and value must be non-empty, without tabs, line breaks or outer spaces, "
+            "and the key must not start with '#'"
+        )
     path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        existing = path.read_bytes()
+    except FileNotFoundError:
+        existing = b""
+    # A hand-edited file may lack the final newline; appending to that line
+    # would corrupt its entry.
+    separator = "" if not existing or existing.endswith((b"\n", b"\r")) else "\n"
     # newline="\r\n" pins CRLF regardless of platform (default is os.linesep)
     with path.open("a", encoding="utf-8", newline="\r\n") as fh:
-        fh.write(f"{key}\t{value}\n")
+        fh.write(f"{separator}{line}\n")
 
 
 def remove_entry(key: str, path: Path) -> bool:
-    """Remove the entry with the given key from the TSV file.
+    """Remove every entry with the given key from the TSV file.
 
-    Non-data lines (comments, blank lines) are preserved. Only the first
-    occurrence of a matching key is removed.
+    A key added twice is stored twice (the last one wins), so removing only
+    one of them would leave the key in the dictionary.  Lines that are not
+    entries (comments, blank lines) are preserved.
 
     The rewritten file is normalized to the canonical dictionary format:
     UTF-8 without BOM, CRLF line endings (a BOM or LF endings in the
@@ -109,28 +126,12 @@ def remove_entry(key: str, path: Path) -> bool:
     Raises:
         FileNotFoundError: If the file does not exist.
     """
-    if not path.exists():
-        raise FileNotFoundError(f"Dictionary file not found: {path}")
-
     # utf-8-sig tolerates a BOM; universal newlines normalize endings to "\n"
     lines = path.read_text(encoding="utf-8-sig").splitlines(keepends=True)
-    new_lines: list[str] = []
-    removed = False
-
-    for line in lines:
-        stripped = line.strip()
-        # Preserve comments and blank lines unconditionally
-        if not stripped or stripped.startswith("#"):
-            new_lines.append(line)
-            continue
-        parts = stripped.split("\t")
-        if not removed and len(parts) >= 1 and parts[0] == key:
-            removed = True  # skip this line (effectively removes it)
-        else:
-            new_lines.append(line)
-
+    kept = [line for line in lines if (entry := parse_entry(line)) is None or entry[0] != key]
+    removed = len(kept) < len(lines)
     if removed:
         # newline="\r\n" re-expands the normalized "\n" endings to CRLF
-        path.write_text("".join(new_lines), encoding="utf-8", newline="\r\n")
+        path.write_text("".join(kept), encoding="utf-8", newline="\r\n")
 
     return removed

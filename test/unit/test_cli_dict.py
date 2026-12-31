@@ -80,6 +80,13 @@ class TestDictAddRemove:
         assert _run("add", "k", "v") == 0
         assert "k\tv" in configured.read_text(encoding="utf-8")
 
+    def test_add_refuses_an_entry_that_would_not_read_back(
+        self, configured: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        assert _run("add", "#k", "v") == 1
+        assert "press dict add: error:" in capsys.readouterr().err
+        assert not configured.exists()
+
     def test_rm_alias_removes(self, configured: Path) -> None:
         configured.write_text("k\tv\n", encoding="utf-8")
 
