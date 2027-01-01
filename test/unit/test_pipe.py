@@ -515,6 +515,20 @@ def _run_cli(argv: list[str]) -> int:
 class TestCliDelegation:
     """The CLI must produce identical output whether or not a daemon answers."""
 
+    def test_only_flagged_commands_ask_the_daemon(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """An unflagged command must not pay for the pipe client's imports."""
+        from press.commands import PARAMETRIC_COMMANDS, SIMPLE_COMMANDS
+
+        monkeypatch.setattr("press.commands.run_command", lambda *_a, **_k: "local")
+        for cmd in (*SIMPLE_COMMANDS, *PARAMETRIC_COMMANDS):
+            required = ["-e", "x"] if cmd.name == "replace" else []
+            with patch("press._pipe.try_delegate", return_value="daemon") as td:
+                assert _run_cli([cmd.name, *required, "x"]) == 0
+            assert td.called is cmd.delegate, cmd.name
+            assert capsys.readouterr().out == ("daemon" if cmd.delegate else "local")
+
     def test_transform_runs_locally_when_delegation_disabled(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -526,8 +540,8 @@ class TestCliDelegation:
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
         with patch("press._pipe.try_delegate", return_value="FROM-DAEMON") as td:
-            assert _run_cli(["halfwidth", "ＴＡＢＬＥ１"]) == 0
-        assert td.call_args.args[0] == "halfwidth"
+            assert _run_cli(["fix-encoding", "x"]) == 0
+        assert td.call_args.args[0] == "fix-encoding"
         assert capsys.readouterr().out == "FROM-DAEMON"
 
     def test_parametric_flags_are_sent_to_the_daemon(
@@ -535,9 +549,9 @@ class TestCliDelegation:
     ) -> None:
         """CLI flags must win over the daemon's config defaults."""
         with patch("press._pipe.try_delegate", return_value="a") as td:
-            assert _run_cli(["trim", "--trailing", "  a  "]) == 0
-        assert td.call_args.args[0] == "trim"
-        assert td.call_args.args[2] == {"trailing": True}
+            assert _run_cli(["fix-encoding", "--threshold", "0.9", "x"]) == 0
+        assert td.call_args.args[0] == "fix-encoding"
+        assert td.call_args.args[2] == {"confidence_threshold": 0.9}
         assert capsys.readouterr().out == "a"
 
     def test_daemon_error_is_reported_like_a_local_error(
@@ -545,16 +559,17 @@ class TestCliDelegation:
     ) -> None:
         from press._pipe import DaemonTransformError
 
-        with patch("press._pipe.try_delegate", side_effect=DaemonTransformError("bad json")):
-            assert _run_cli(["json-format", "{"]) == 1
-        assert "press json-format: error: bad json" in capsys.readouterr().err
+        with patch("press._pipe.try_delegate", side_effect=DaemonTransformError("boom")):
+            assert _run_cli(["fix-encoding", "x"]) == 1
+        assert "press fix-encoding: error: boom" in capsys.readouterr().err
 
     def test_delegation_failure_falls_back_to_local_transform(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        with patch("press._pipe.try_delegate", return_value=None):
-            assert _run_cli(["halfwidth", "ＴＡＢＬＥ１"]) == 0
-        assert capsys.readouterr().out == "TABLE1"
+        with patch("press._pipe.try_delegate", return_value=None) as td:
+            assert _run_cli(["fix-encoding", "plain"]) == 0
+        td.assert_called_once()
+        assert capsys.readouterr().out == "plain"
 
 
 class TestCliTraceOutput:
@@ -579,14 +594,26 @@ class TestCliTraceOutput:
             patch("press._pipe.trace_marker_path", return_value=str(marker)),
             patch("press._pipe.try_delegate", return_value=None),
         ):
-            assert _run_cli(["halfwidth", "ＴＡＢＬＥ１"]) == 0
+            assert _run_cli(["fix-encoding", "plain"]) == 0
         out = capsys.readouterr()
-        assert out.out == "TABLE1"
+        assert out.out == "plain"
         assert re.search(
             r"press: trace read=\d+\.\d+ms delegate=\d+\.\d+ms "
             r"transform=\d+\.\d+ms write=\d+\.\d+ms",
             out.err,
         )
+
+    def test_trace_output_omits_delegate_for_in_process_commands(
+        self, tmp_path: Any, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        marker = tmp_path / "trace"
+        marker.touch()
+        with patch("press._pipe.trace_marker_path", return_value=str(marker)):
+            assert _run_cli(["halfwidth", "ＴＡＢＬＥ１"]) == 0
+        out = capsys.readouterr()
+        assert out.out == "TABLE1"
+        assert "transform=" in out.err
+        assert "delegate=" not in out.err
 
     def test_quiet_suppresses_trace_output(
         self, tmp_path: Any, capsys: pytest.CaptureFixture[str]
@@ -612,7 +639,7 @@ class TestCliTraceOutput:
             patch("press._pipe.trace_marker_path", return_value=str(marker)),
             patch("press._pipe.try_delegate", return_value="FROM-DAEMON"),
         ):
-            assert _run_cli(["halfwidth", "ＴＡＢＬＥ１"]) == 0
+            assert _run_cli(["fix-encoding", "x"]) == 0
         out = capsys.readouterr()
         assert out.out == "FROM-DAEMON"
         assert "delegate=" in out.err

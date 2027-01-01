@@ -181,9 +181,8 @@ press daemon logs --level debug    # per-stage timings (elapsed_ms=...)
 press trace off                    # disable when done
 ```
 
-Daemon timings go to `%APPDATA%\press\daemon.log`. Without the daemon,
-`press <command>` prints its own breakdown to stderr
-(`press: trace read=… delegate=… transform=… write=…`). Clipboard contents are
+Daemon timings go to `%APPDATA%\press\daemon.log`; `press <command>` prints its
+own breakdown to stderr (`press: trace read=… transform=… write=…`). Clipboard contents are
 never logged — only character counts and command names. See
 [EDR / slow PCs](docs/user/edr-environments.md#step-4--still-slow-get-a-detailed-trace)
 for how to read the timings.

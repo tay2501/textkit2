@@ -5,7 +5,7 @@ These guard the EDR-relevant startup metrics: endpoint security agents
 so the number of modules imported and files opened at startup directly
 scales the latency penalty on monitored machines.
 
-Two guards:
+Three guards:
 
 1. Lazy-import contract — a plain transform run must not pull in
    ``argcomplete`` (only needed under the shell-completion hook) or
@@ -13,6 +13,7 @@ Two guards:
 2. Budgets — wall-clock time for ``press --version`` (SPEC target: 2.0 s)
    and the file-open count of a transform run (measured ~40 on
    CPython 3.13/3.14 Linux; budget leaves headroom for platform variance).
+3. Delegation — a running daemon never makes a transform open more files.
 """
 
 from __future__ import annotations
@@ -22,8 +23,15 @@ import subprocess
 import sys
 import tempfile
 import time
+from typing import TYPE_CHECKING
 
 import pytest
+
+from press.commands import PARAMETRIC_COMMANDS, SIMPLE_COMMANDS
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
 
 _MAX_VERSION_WALL_SECONDS = 2.0  # ROADMAP v0.6.0 / SPEC §4.1 target
 # Windows 2026-11: 36 on 3.14 (its argparse loads dataclasses via _colorize;
@@ -42,39 +50,49 @@ def _hook(event, args):
         opens += 1
 
 sys.addaudithook(_hook)
-sys.argv = ["press", "snake"]
+sys.argv[0] = "press"
 import runpy
 
 try:
     runpy.run_module("press.__main__", run_name="__main__")
 except SystemExit:
     pass
+final_opens = opens
 lazy_ok = "argcomplete" not in sys.modules and "importlib.metadata" not in sys.modules
-print(f"RESULT opens={opens} lazy_ok={lazy_ok}", file=sys.stderr)
+from press.commands import resolve_spec
+
+in_process = resolve_spec(sys.argv[1]).module in sys.modules
+print(f"RESULT opens={final_opens} lazy_ok={lazy_ok} in_process={in_process}", file=sys.stderr)
 """
+
+
+def _run_audited(command: str, env: dict[str, str]) -> dict[str, str]:
+    """Run ``press <command>`` in a subprocess and return its RESULT fields.
+
+    Bytecode caching is forced on: with ``PYTHONDONTWRITEBYTECODE`` set and no
+    cached ``.pyc``, every source file counts as a second open.
+    """
+    result = subprocess.run(
+        [sys.executable, "-c", _AUDIT_SNIPPET, command],
+        input="hello world",
+        capture_output=True,
+        text=True,
+        check=True,
+        env={k: v for k, v in env.items() if k != "PYTHONDONTWRITEBYTECODE"},
+    )
+    line = next(ln for ln in result.stderr.splitlines() if ln.startswith("RESULT "))
+    return dict(part.split("=") for part in line.removeprefix("RESULT ").split())
 
 
 def _run_audited_transform() -> tuple[int, bool]:
     """Run ``press snake`` in a subprocess and return (open_count, lazy_ok).
 
-    The run is isolated from the developer's own press state: a leftover
-    ``press.pid`` sends the CLI down the delegation path (ctypes, threading,
-    json — ~14 extra opens) and a ``trace`` marker adds timing imports, so
-    the count would depend on whether a daemon ever ran on this machine.
+    The run is isolated from the developer's own press state: a ``trace``
+    marker adds timing imports, so the count would depend on whether tracing
+    was ever switched on.
     """
-    env = {**os.environ, "PRESS_NO_DAEMON": "1"}
     with tempfile.TemporaryDirectory() as appdata:
-        env["APPDATA"] = appdata
-        result = subprocess.run(
-            [sys.executable, "-c", _AUDIT_SNIPPET],
-            input="hello world",
-            capture_output=True,
-            text=True,
-            check=True,
-            env=env,
-        )
-    line = next(ln for ln in result.stderr.splitlines() if ln.startswith("RESULT "))
-    fields = dict(part.split("=") for part in line.removeprefix("RESULT ").split())
+        fields = _run_audited("snake", {**os.environ, "PRESS_NO_DAEMON": "1", "APPDATA": appdata})
     return int(fields["opens"]), fields["lazy_ok"] == "True"
 
 
@@ -121,3 +139,53 @@ class TestStartupFileIo:
             "did an import become eager? Each open is a scan opportunity for "
             "endpoint security agents."
         )
+
+
+@pytest.fixture
+def daemon_env(tmp_path: Path) -> Iterator[dict[str, str]]:
+    """Environment of a CLI that finds a live pipe server (and only that).
+
+    No hotkeys, hooks or tray: just ``PipeServer`` in this process.  The pipe
+    name is already private to the test process (``conftest`` sets
+    ``USERNAME``), and the PID file names this process, so the client's server
+    identity check runs for real.
+    """
+    from press.config import PressConfig
+    from press.daemon._dispatch import CommandDispatcher
+    from press.daemon._pipe import PipeServer
+
+    (tmp_path / "press").mkdir()
+    (tmp_path / "press" / "press.pid").write_text(str(os.getpid()), encoding="utf-8")
+    server = PipeServer(CommandDispatcher(PressConfig()))
+    server.start()
+    env = {k: v for k, v in os.environ.items() if k != "PRESS_NO_DAEMON"}
+    try:
+        yield {**env, "APPDATA": str(tmp_path)}
+    finally:
+        server.stop()
+
+
+@pytest.mark.windows_only
+class TestDelegationPaysOff:
+    """A running daemon must not make any transform open more files."""
+
+    @pytest.mark.parametrize(
+        "command",
+        [cmd.name for cmd in (*SIMPLE_COMMANDS, *PARAMETRIC_COMMANDS) if cmd.delegate],
+    )
+    def test_delegated_command_opens_fewer_files(
+        self, command: str, daemon_env: dict[str, str]
+    ) -> None:
+        local_env = {**daemon_env, "PRESS_NO_DAEMON": "1"}
+        _run_audited(command, local_env)  # warm the bytecode cache
+        local = _run_audited(command, local_env)
+        delegated = _run_audited(command, daemon_env)
+        assert local["in_process"] == "True"
+        assert delegated["in_process"] == "False", "the daemon was not used"
+        assert int(delegated["opens"]) < int(local["opens"])
+
+    def test_in_process_command_ignores_the_daemon(self, daemon_env: dict[str, str]) -> None:
+        """One sample; test_pipe pins that no unflagged command delegates."""
+        local_env = {**daemon_env, "PRESS_NO_DAEMON": "1"}
+        _run_audited("upper", local_env)  # warm the bytecode cache
+        assert _run_audited("upper", daemon_env) == _run_audited("upper", local_env)

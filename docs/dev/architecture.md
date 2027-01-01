@@ -109,7 +109,7 @@ a future replacement (ctypes `Shell_NotifyIcon`) to a single-module change.
 | Flat package structure | Single `press/` package; no Polylith components/bases split |
 | `tomllib` for config | Python 3.11+ standard library; no Pydantic needed |
 | Lazy imports everywhere | PEP 562 `__getattr__` in `transforms/__init__.py`; deferred imports in `__main__.py` and the daemon package reduce startup time on HDD/EDR-monitored systems |
-| Daemon delegation over a named pipe | Skips the transform module import entirely when a daemon is running (see below) |
+| Daemon delegation over a named pipe | Skips the transform module import when a daemon is running, for the commands whose imports cost more than the pipe client (see below) |
 | PyInstaller `--onedir` | `--onefile` re-extracts on every run; `--onedir` is cached by EDR after first run |
 
 ## Command registration flow
@@ -191,18 +191,22 @@ immediately.
 ## Daemon delegation (named pipe)
 
 On EDR/DLP-monitored machines, `press <cmd>` is dominated not by the transform
-(≤2 ms) but by the file opens the interpreter makes while importing the
-transform module — each one inspected by the security agent.
+itself but by process start-up and the file opens the interpreter makes while
+importing — each one inspected by the security agent.
 
-When the daemon is running it already holds those modules in memory, so the CLI
-sends it the text over a per-user named pipe
+When the daemon is running it already holds the transform modules in memory. For
+a command whose registry row sets `delegate=True` the CLI sends it the text over
+a per-user named pipe
 (`\\.\pipe\press-daemon-v<PROTOCOL_VERSION>-<user>`, currently `v2`) and never
-imports the transform module. The version is part of the name so that a CLI
+imports the transform module. Every other command transforms in-process, daemon
+or not. The version is part of the name so that a CLI
 from a newer install, whose command names or keywords changed, does not reach
 an older running daemon — it finds no pipe and transforms in-process instead.
 
 ```
-press halfwidth
+press fix-encoding
+   │
+   ├─ row without delegate=True? ─────► transform in-process
    │
    ├─ PID file missing? ──────────────► transform in-process (unchanged)
    │
@@ -215,20 +219,32 @@ press halfwidth
    stdout / clipboard
 ```
 
-Measured on Windows 11 with an `open` audit hook:
+**Only `fix-encoding` sets the flag**, because the pipe client has imports of its
+own. Measured on 2027-01-01 on Windows 11 without an EDR agent, with every
+command forced through the pipe: an `open` audit hook, the median wall clock of
+20 runs, an editable install with the `daemon` extra, and `PipeServer` alone as
+the daemon. Absolute counts vary by install; compare delegated with local:
 
-| Command | Opens (delegated) | Opens (local) | Wall clock |
-|---|---|---|---|
-| `fix-encoding` | 55 | 155 | 100 ms vs 151 ms |
-| `halfwidth` | 55 | 56 | ~unchanged |
+| Command | 3.15.3: opens | 3.15.3: wall clock | 3.14.11: opens | 3.14.11: wall clock |
+|---|---|---|---|---|
+| `fix-encoding` | **40** vs 52 | **94** vs 112 ms | **54** vs 58 | **115** vs 119 ms |
+| `halfwidth` | 40 vs **36** | 93 vs **83** ms | 54 vs **48** | 117 vs **102** ms |
+| `url-encode` | 40 vs **36** | 93 vs **83** ms | 54 vs **49** | 116 vs **104** ms |
+| `upper` | 40 vs **31** | 95 vs **78** ms | 54 vs **43** | 117 vs **97** ms |
 
-Delegation flattens every command to the same bounded cost, and the heavier a
-command's imports, the more it saves.
+The other registry transforms open 4 to 12 files fewer in-process. Trimming
+the client instead would not change that: of its 12 opens on 3.15, `json` takes 4
+and `threading` 2, but the remaining 6 (`ctypes` and the PID file) serve the
+server identity check below, while the lightest transforms open 2 files of their own.
+
+`test_startup.py::TestDelegationPaysOff` measures every row that sets the flag
+against a live `PipeServer`, and `test_pipe.py` pins that no other command asks
+the daemon. Hotkeys do not have this trade-off: they start no process.
 
 **Design constraints**, each load-bearing:
 
-- **The gate must be cheaper than the pipe.** `ctypes` + `threading` cost 8 file
-  opens; `pathlib` costs 20. So `try_delegate()` first `stat`s the daemon PID
+- **The gate must be cheaper than the pipe.** When delegation was added,
+  `ctypes` + `threading` cost 8 file opens and `pathlib` 20. So `try_delegate()` first `stat`s the daemon PID
   file and returns early when no daemon is listening, and `_pipe.py` re-derives
   that path without `pathlib`. A test pins the derivation to `press._paths` so
   the duplication cannot drift. Without this gate, delegation made the
@@ -314,8 +330,8 @@ Measured on Windows 11. The interpreter and `press` rows were re-measured on
 The `transforms/__init__.py` PEP 562 `__getattr__` caches each symbol after first access,
 so repeated calls within one process cost < 0.1 µs.
 
-With a daemon running, the transform module import disappears from the CLI's
-cost entirely — see [Daemon delegation](#daemon-delegation-named-pipe).
+With a daemon running, `fix-encoding` skips that `charset_normalizer` import —
+see [Daemon delegation](#daemon-delegation-named-pipe).
 `test/perf/test_startup.py` enforces the file-open budget in CI.
 
 ### Transform throughput

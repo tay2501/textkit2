@@ -31,16 +31,16 @@ none of the known agents were found — not necessarily that none exist.
 
 | Symptom | Likely cause | What helps |
 |---|---|---|
-| Every CLI call is slow | EDR/DLP scans each process launch + every file the interpreter opens | **Start the daemon** (below). Hotkeys skip process startup entirely, and the CLI automatically hands its work to the daemon too |
-| `fix-encoding` is much slower than other commands | It imports `charset_normalizer` — about 50 file opens versus about 30 for `press upper` (Python 3.15) | Start the daemon; delegation makes every command cost the same |
+| Every CLI call is slow | EDR/DLP scans each process launch + every file the interpreter opens | **Start the daemon and use hotkeys** (below): they skip process startup entirely. A CLI call still starts a process, with or without the daemon |
+| `fix-encoding` is much slower than other commands | It imports `charset_normalizer` — about 50 file opens versus about 30 for `press upper` (Python 3.15) | Start the daemon: the CLI then hands `fix-encoding` to it and skips that import |
 | Only the *first* call is slow, later calls are fast | Antivirus on-access scan cache (normal) | Nothing needed; avoid `--onefile` builds, which re-extract and re-scan every run |
 | Transforms themselves feel delayed | DLP evaluates every clipboard read/write | Ask IT whether press can be trusted; keep transforms via daemon (one process = one trust decision) |
 | Hold/ClipboardGuard misbehaves, or security alerts appear | DLP also hooks paste keys and the clipboard — same hooks press uses | Set `intercept_paste_keys = false` (below); verify hold behavior on a monitored machine before relying on it |
 
 ## Step 3 — Recommended configuration
 
-**Start the daemon — it speeds up the CLI too.** Monitoring agents charge a
-toll per process launch and per file open; the daemon pays it once:
+**Start the daemon and use hotkeys.** Monitoring agents charge a toll per
+process launch and per file open; the daemon pays it once:
 
 ```console
 $ press daemon start
@@ -52,17 +52,25 @@ agent inspects every imported file; `start` waits up to 15 s.
 
 Then use hotkeys (`Ctrl+Alt+K`, then type the command name) for transforms.
 
-While the daemon runs, `press <command>` also gets faster automatically: the
-CLI hands the text to the daemon over a local named pipe instead of importing
-the transform module, which cuts the file opens a security agent has to
-inspect. Nothing changes in what you type or what you get back, and if the
-daemon is not running the CLI transforms the text itself exactly as before.
+While the daemon runs, `press fix-encoding` also gets faster: the CLI hands the
+text to the daemon over a local named pipe instead of importing
+`charset_normalizer`. Every other command keeps transforming in the CLI process,
+because the pipe client's own imports would cost more than they save. Nothing
+changes in what you type or what you get back. File opens of one CLI call
+(2027-01-01, no EDR agent):
 
-To turn delegation off (for troubleshooting), set `PRESS_NO_DAEMON=1`:
+| Command | Python 3.15: daemon running | no daemon | Python 3.14: daemon running | no daemon |
+|---|---|---|---|---|
+| `fix-encoding` | 40 | 52 | 54 | 58 |
+| `halfwidth` | 36 | 36 | 48 | 48 |
+| `upper` | 31 | 31 | 43 | 43 |
+
+The counts vary by install, so compare the columns, not the absolute values. To
+turn delegation off (for troubleshooting), set `PRESS_NO_DAEMON=1`:
 
 ```console
 $ $env:PRESS_NO_DAEMON = "1"     # PowerShell
-$ press halfwidth                # always transforms in-process
+$ press fix-encoding             # always transforms in-process
 ```
 
 **Under DLP (Digital Guardian, Forcepoint, …), disable the paste-key
@@ -119,15 +127,18 @@ them to see where the delay actually is (e.g. `hotkey.wait_stopped` well
 above a few milliseconds usually means the leader-key listener is being
 held up, which is consistent with an EDR hook on keyboard input).
 
-When the daemon is not running, `press <command>` prints its own
-breakdown straight to the console instead of the log file:
+A `press <command>` in a terminal prints its own breakdown straight to the
+console instead of the log file:
 
 ```console
 $ press trace on
 $ press upper
 PRESSED
-press: trace read=1.2ms delegate=0.0ms transform=0.8ms write=0.5ms
+press: trace read=1.2ms transform=0.8ms write=0.5ms
 ```
+
+`fix-encoding` adds a `delegate=` stage, and has no `transform=` when the daemon
+did the work (the daemon logs that time).
 
 Turn tracing off (`press trace off`) once you're done — it adds a
 negligible per-action file check while on, but there's no reason to leave
@@ -151,9 +162,8 @@ press keeps the CLI's dependencies few (`jaconv`, `charset-normalizer`,
 `argcomplete`, each imported only by the command or shell hook that needs it)
 and imports transform modules lazily —
 each file open is one scan opportunity for a monitoring agent, so fewer
-opens means less added latency. When a daemon is available the CLI skips
-the transform import altogether, which caps every command at the same cost
-(the CLI's own startup plus the pipe client's imports) rather than paying for whatever that
-command happens to import. Release builds use PyInstaller `--onedir`
+opens means less added latency. When a daemon is available the CLI also
+skips the one import that is heavier than talking to the daemon
+(`fix-encoding`'s `charset_normalizer`). Release builds use PyInstaller `--onedir`
 specifically so antivirus scan caches stay valid between runs. A startup
 performance test suite (`test/perf/`) guards these properties.

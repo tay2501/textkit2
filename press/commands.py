@@ -32,13 +32,17 @@ if TYPE_CHECKING:
 
 
 class SimpleCommand(NamedTuple):
-    """Metadata for one simple (no-extra-args) transform command."""
+    """Metadata for one simple (no-extra-args) transform command.
+
+    ``delegate`` has the meaning documented on :class:`ParametricCommand`.
+    """
 
     name: str
     module: str
     fn: str
     aliases: tuple[str, ...] = ()
     help: str = ""
+    delegate: bool = False
 
 
 class CliArg(NamedTuple):
@@ -88,6 +92,12 @@ class ParametricCommand(NamedTuple):
     ``daemon_kwargs``, when set, is called with the running ``PressConfig``
     to produce the keyword arguments passed to the transform function during
     daemon hotkey dispatch.  ``None`` means call ``fn(text)`` with no extras.
+
+    ``delegate`` makes the CLI hand the text to a running daemon instead of
+    transforming in-process.  Set it only when the command's own imports open
+    more files than the pipe client's (``ctypes``, ``threading``, ``json`` and
+    the PID file: 12 opens on 3.15); below that, delegating is the slower path.
+    ``test_startup.TestDelegationPaysOff`` measures every row that sets it.
     """
 
     name: str
@@ -97,6 +107,7 @@ class ParametricCommand(NamedTuple):
     help: str = ""
     cli_args: tuple[CliArg, ...] = ()
     daemon_kwargs: Callable[[PressConfig], dict[str, Any]] | None = None
+    delegate: bool = False
 
 
 # fmt: off
@@ -283,6 +294,7 @@ PARAMETRIC_COMMANDS: tuple[ParametricCommand, ...] = (
                 metavar="N",
             ),
         ),
+        delegate=True,  # charset_normalizer: 24 opens in-process, 12 over the pipe
     ),
     ParametricCommand(
         "json-format",
