@@ -109,12 +109,16 @@ For general tuning on PCs with security software, see
 
 ## Japanese text shows up garbled in PowerShell
 
-Windows PowerShell does not use UTF-8 for console I/O by default, so text
-piped into or out of `press` can come out as mojibake. Switch the session to
-UTF-8 (add these lines to your `$PROFILE` to make it permanent):
+Windows PowerShell 5.1 (`powershell.exe`) sends piped text to programs as ASCII,
+so Japanese arrives at `press` as `?`, and it reads their output in the console
+code page. Switch the session to UTF-8 (add these lines to your `$PROFILE` to
+make it permanent):
 
 ```powershell
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-[Console]::InputEncoding  = [System.Text.Encoding]::UTF8
-$env:PYTHONUTF8 = "1"
+$OutputEncoding           = [System.Text.UTF8Encoding]::new($false)   # text piped into press
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)   # text press prints
 ```
+
+PowerShell 7 (`pwsh`) already sends UTF-8; it needs only the second line, and
+only if the console code page is not UTF-8. The clipboard (`press <command> -C`)
+is not affected.

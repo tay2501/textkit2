@@ -17,22 +17,11 @@ class TestRunDaemonStartupTimed:
     """run_daemon() wraps config load / tray init / hotkeys init / pipe server
     start with timed("startup.*") so a slow phase shows up in the trace log."""
 
-    def test_startup_phases_are_timed(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        from press.config import PressConfig
-
-        calls: list[tuple[str, dict[str, Any]]] = []
-
-        @contextlib.contextmanager
-        def fake_timed(label: str, **fields: Any) -> Any:
-            calls.append((label, fields))
-            yield
-
+    @pytest.fixture(autouse=True)
+    def stubbed_daemon(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Replace everything run_daemon() starts, so it returns right after setup."""
         monkeypatch.setattr("sys.platform", "win32")
-        monkeypatch.setattr("press.daemon._logs.timed", fake_timed)
         monkeypatch.setattr("press.daemon._logs._setup_logging", lambda: None)
-        monkeypatch.setattr("press.config.load_config", lambda path=None: PressConfig())
         monkeypatch.setattr("press.daemon._lifecycle._acquire_mutex", lambda timeout_ms=0: 12345)
         monkeypatch.setattr("press.daemon._lifecycle._release_mutex", lambda handle: None)
         monkeypatch.setattr("press.daemon._lifecycle._write_status_file", lambda data: None)
@@ -58,15 +47,52 @@ class TestRunDaemonStartupTimed:
 
         monkeypatch.setattr("press.daemon._backends.run_tray_icon", fake_run_tray_icon)
 
+    def test_startup_phases_are_timed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls: list[tuple[str, dict[str, Any]]] = []
+
+        @contextlib.contextmanager
+        def fake_timed(label: str, **fields: Any) -> Any:
+            calls.append((label, fields))
+            yield
+
+        monkeypatch.setattr("press.daemon._logs.timed", fake_timed)
+
         from press.daemon._service import run_daemon
 
-        run_daemon()
+        run_daemon(tmp_path / "missing.toml")
 
         labels = [label for label, _ in calls]
         assert "startup.config_load" in labels
         assert "startup.tray_init" in labels
         assert "startup.hotkeys_init" in labels
         assert "startup.pipe_server_start" in labels
+
+    @pytest.mark.parametrize(("toml", "problems"), [("", 0), ('[trim]\ntrailing = "no"\n', 1)])
+    def test_a_bad_setting_is_reported_and_does_not_stop_the_daemon(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+        toml: str,
+        problems: int,
+    ) -> None:
+        from press.config import PressConfig
+        from press.daemon import _service
+
+        dispatcher = MagicMock()
+        monkeypatch.setattr(_service, "CommandDispatcher", dispatcher)
+        cfg_file = tmp_path / "config.toml"
+        cfg_file.write_text(toml, encoding="utf-8")
+
+        _service.run_daemon(cfg_file)
+
+        dispatcher.assert_called_once_with(PressConfig())
+        warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+        assert len(warnings) == problems
+        assert all("[trim] trailing must be true or false" in w for w in warnings)
+        assert dispatcher.return_value.notify_error.call_count == problems
 
 
 class TestRunTrayIconVisibility:

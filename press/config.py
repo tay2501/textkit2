@@ -10,12 +10,14 @@ from __future__ import annotations
 import tomllib
 from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from press._paths import appdata_dir, press_dir
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from press.keystrokes import NewlineMode
 
 __all__ = [
     "CURRENT_SCHEMA_VERSION",
@@ -163,80 +165,131 @@ class PressConfig:
 # ---------------------------------------------------------------------------
 
 
-def _parse_hotkeys(data: dict[str, Any]) -> HotkeysConfig:
+_TYPE_NAMES = {bool: "true or false", int: "an integer", str: "a string"}
+
+
+class _Table:
+    """One ``config.toml`` table being read, collecting what is wrong with it.
+
+    A value press cannot use never reaches the config: the key keeps its
+    default and *problems* says why.  Whether that is fatal is the caller's
+    decision (:func:`load_config`).
+    """
+
+    def __init__(self, name: str, data: object, problems: list[str]) -> None:
+        self.name = name
+        self.problems = problems
+        self.data: dict[str, Any] = {}
+        if isinstance(data, dict):
+            self.data = data
+        else:
+            problems.append(f"[{name}] must be a table, got {data!r}")
+
+    def get[T: (bool, int, str)](
+        self,
+        key: str,
+        default: T,
+        *,
+        choices: tuple[T, ...] | None = None,
+    ) -> T:
+        """Return *key*, or *default* when it is absent or unusable.
+
+        The expected type is *default*'s.  Compared exactly, because ``bool``
+        is a subclass of ``int`` and TOML tells the two apart.
+        """
+        value: Any = self.data.get(key, default)
+        if type(value) is not type(default):
+            expected = _TYPE_NAMES[type(default)]
+        elif choices is not None and value not in choices:
+            expected = "one of " + ", ".join(repr(choice) for choice in choices)
+        else:
+            return value
+        self.problems.append(f"[{self.name}] {key} must be {expected}, got {value!r}")
+        return default
+
+    def get_int(self, key: str, default: int, *, minimum: int) -> int:
+        """Return the integer at *key*, or *default* when it is unusable or below *minimum*."""
+        value = self.get(key, default)
+        if value >= minimum:
+            return value
+        self.problems.append(f"[{self.name}] {key} must be {minimum} or more, got {value!r}")
+        return default
+
+    def get_strings[D](self, key: str, default: D) -> tuple[str, ...] | D:
+        """Return the array of strings at *key*, or *default*."""
+        if key not in self.data:
+            return default
+        value = self.data[key]
+        if isinstance(value, list) and all(isinstance(item, str) for item in value):
+            return tuple(value)
+        self.problems.append(f"[{self.name}] {key!r} must be an array of strings, got {value!r}")
+        return default
+
+
+def _parse_hotkeys(table: _Table) -> HotkeysConfig:
     default = HotkeysConfig()
-    prefix: str = data.get("prefix", default.prefix)
-    raw_bindings = data.get("bindings")
-    bindings = dict(_DEFAULT_BINDINGS) | (dict(raw_bindings) if raw_bindings is not None else {})
-    return HotkeysConfig(prefix=prefix, bindings=bindings)
+    user = _Table("hotkeys.bindings", table.data.get("bindings", {}), table.problems)
+    bindings = dict(_DEFAULT_BINDINGS)
+    for key, command in user.data.items():
+        if isinstance(command, str):
+            bindings[key] = command
+        else:
+            user.problems.append(f"[{user.name}] {key!r} must be a string, got {command!r}")
+    return HotkeysConfig(prefix=table.get("prefix", default.prefix), bindings=bindings)
 
 
-def _parse_sql_in(data: dict[str, Any]) -> SqlInConfig:
+def _parse_sql_in(table: _Table) -> SqlInConfig:
     default = SqlInConfig()
     return SqlInConfig(
-        quote_char=data.get("quote_char", default.quote_char),
-        wrap=data.get("wrap", default.wrap),
+        quote_char=table.get("quote_char", default.quote_char),
+        wrap=table.get("wrap", default.wrap),
     )
 
 
-def _parse_trim(data: dict[str, Any]) -> TrimConfig:
-    default = TrimConfig()
-    return TrimConfig(trailing=data.get("trailing", default.trailing))
+def _parse_trim(table: _Table) -> TrimConfig:
+    return TrimConfig(trailing=table.get("trailing", TrimConfig().trailing))
 
 
-def _parse_dictionary(data: dict[str, Any]) -> DictionaryConfig:
-    default = DictionaryConfig()
-    raw_files = data.get("files")
-    files: tuple[str, ...] = tuple(raw_files) if raw_files is not None else default.files
-    return DictionaryConfig(files=files)
+def _parse_dictionary(table: _Table) -> DictionaryConfig:
+    return DictionaryConfig(files=table.get_strings("files", DictionaryConfig().files))
 
 
-def _parse_hold(data: dict[str, Any]) -> HoldConfig:
+def _parse_hold(table: _Table) -> HoldConfig:
     default = HoldConfig()
     return HoldConfig(
-        monitor_clipboard=data.get("monitor_clipboard", default.monitor_clipboard),
-        intercept_paste_keys=data.get("intercept_paste_keys", default.intercept_paste_keys),
+        monitor_clipboard=table.get("monitor_clipboard", default.monitor_clipboard),
+        intercept_paste_keys=table.get("intercept_paste_keys", default.intercept_paste_keys),
     )
 
 
-def _parse_type(data: dict[str, Any]) -> TypeConfig:
+def _parse_type(table: _Table) -> TypeConfig:
     default = TypeConfig()
-    raw_newline = data.get("newline", default.newline)
-    # Unknown values fall back rather than raise: an unrecognised newline mode
-    # would otherwise stop the daemon from starting over a cosmetic setting.
-    newline = raw_newline if raw_newline in ("enter", "unicode", "skip") else default.newline
     return TypeConfig(
-        max_chars=int(data.get("max_chars", default.max_chars)),
-        chunk_size=max(1, int(data.get("chunk_size", default.chunk_size))),
-        chunk_delay_ms=int(data.get("chunk_delay_ms", default.chunk_delay_ms)),
-        newline=newline,
+        max_chars=table.get_int("max_chars", default.max_chars, minimum=0),
+        # 0 would make the send loop step by zero.
+        chunk_size=table.get_int("chunk_size", default.chunk_size, minimum=1),
+        chunk_delay_ms=table.get_int("chunk_delay_ms", default.chunk_delay_ms, minimum=0),
+        newline=cast(
+            "NewlineMode",
+            table.get("newline", str(default.newline), choices=("enter", "unicode", "skip")),
+        ),
     )
 
 
-def _parse_pipelines(data: dict[str, Any]) -> dict[str, tuple[str, ...]]:
-    """Parse the ``[pipelines]`` table: each key maps to an array of strings.
-
-    Non-table values and non-string steps raise ``ValueError`` so a typo is
-    reported instead of silently producing a broken pipeline.
-    """
-    pipelines: dict[str, tuple[str, ...]] = {}
-    for name, raw_steps in data.items():
-        if not isinstance(raw_steps, list) or not all(isinstance(s, str) for s in raw_steps):
-            raise ValueError(f"[pipelines] {name!r} must be an array of strings")
-        pipelines[str(name)] = tuple(raw_steps)
-    return pipelines
+def _parse_pipelines(table: _Table) -> dict[str, tuple[str, ...]]:
+    """Parse the ``[pipelines]`` table; an entry that is not a step list is left out."""
+    steps = ((name, table.get_strings(name, None)) for name in table.data)
+    return {name: value for name, value in steps if value is not None}
 
 
-def _parse_ui(data: dict[str, Any]) -> UiConfig:
+def _parse_ui(table: _Table) -> UiConfig:
     default = UiConfig()
-    raw_level = data.get("notify_level", default.notify_level)
-    notify_level = (
-        raw_level if raw_level in ("off", "success", "error", "all") else default.notify_level
-    )
     return UiConfig(
-        startup_notification=data.get("startup_notification", default.startup_notification),
-        hold_icon=data.get("hold_icon", default.hold_icon),
-        notify_level=notify_level,
+        startup_notification=table.get("startup_notification", default.startup_notification),
+        hold_icon=table.get("hold_icon", default.hold_icon),
+        notify_level=table.get(
+            "notify_level", default.notify_level, choices=("off", "success", "error", "all")
+        ),
     )
 
 
@@ -249,9 +302,9 @@ def _parse_ui(data: dict[str, Any]) -> UiConfig:
 # that each spell the section name out again.
 #
 # The per-section *parsers* deliberately stay hand-written: each has real logic
-# (``_parse_ui``'s allow-list, ``_parse_type``'s fallback, ``_parse_hotkeys``'s
-# default merge).  What this table removes is the mechanical *dispatch* around
-# them, not the parsing itself.
+# (``_parse_ui``'s allow-list, ``_parse_type``'s minimums, ``_parse_hotkeys``'s
+# default merge).  Checking a value's type is :class:`_Table`'s job.  What this
+# table removes is the mechanical *dispatch* around them, not the parsing itself.
 # ---------------------------------------------------------------------------
 
 
@@ -325,7 +378,7 @@ class _Section:
 
     Args:
         key: TOML table name; also the :class:`PressConfig` field name.
-        parse: Raw TOML table → the section's dataclass (the ``_parse_*``
+        parse: :class:`_Table` → the section's dataclass (the ``_parse_*``
             function above).
         default: Zero-argument factory for a pristine section.
         emit: Custom serializer.  ``None`` uses the generic one, which writes
@@ -334,7 +387,7 @@ class _Section:
     """
 
     key: str
-    parse: Callable[[dict[str, Any]], Any]
+    parse: Callable[[_Table], Any]
     default: Callable[[], Any]
     emit: Callable[[Any], list[str]] | None = None
 
@@ -379,22 +432,57 @@ def default_config_path() -> Path:
     return press_dir() / "config.toml"
 
 
-def load_config(path: Path | None = None) -> PressConfig:
-    """Load press configuration from a TOML file; missing file returns all defaults."""
+def load_config(
+    path: Path | None = None, *, on_problem: Callable[[str], None] | None = None
+) -> PressConfig:
+    """Load press configuration from a TOML file; missing file returns all defaults.
+
+    Args:
+        path: Config file; ``None`` means :func:`default_config_path`.
+        on_problem: Called once per unusable value, which then keeps its
+            default.  The daemon passes this so that one bad setting does not
+            stop it from starting.  Without it such a value raises: a CLI
+            command must not go on with, say, the wrong dictionary file.
+
+    Raises:
+        ValueError: When the file is not valid TOML, or holds an unusable
+            value and *on_problem* is ``None``.
+    """
     if path is None:
         path = default_config_path()
-
     try:
-        with path.open("rb") as fh:
-            raw: dict[str, Any] = tomllib.load(fh)
+        raw = _read_toml(path)
     except FileNotFoundError:
         return PressConfig()
-    except tomllib.TOMLDecodeError as exc:
+    config, problems = _parse_config(raw, path)
+    messages = [message for section in problems.values() for message in section]
+    if on_problem is None:
+        if messages:
+            raise ValueError(f"{path}: {'; '.join(messages)}")
+    else:
+        for message in messages:
+            on_problem(message)
+    return config
+
+
+def _read_toml(path: Path) -> dict[str, Any]:
+    """Return the parsed file, reporting any malformed content as ``ValueError``."""
+    try:
+        with path.open("rb") as fh:
+            return tomllib.load(fh)
+    # TOMLDecodeError, or UnicodeDecodeError for a file not saved as UTF-8.
+    except ValueError as exc:
         raise ValueError(f"Invalid TOML in {path}: {exc}") from exc
 
+
+def _parse_config(raw: dict[str, Any], path: Path) -> tuple[PressConfig, dict[str, list[str]]]:
+    """Build the config from *raw*; return it with the problems of each section."""
     schema_version = _schema_version(raw, path)
-    sections = {s.key: s.parse(raw.get(s.key, {})) for s in _SECTIONS}
-    return PressConfig(schema_version=schema_version, **sections)
+    problems: dict[str, list[str]] = {s.key: [] for s in _SECTIONS}
+    sections = {
+        s.key: s.parse(_Table(s.key, raw.get(s.key, {}), problems[s.key])) for s in _SECTIONS
+    }
+    return PressConfig(schema_version=schema_version, **sections), problems
 
 
 def _schema_version(raw: dict[str, Any], path: Path) -> int:
@@ -420,11 +508,7 @@ def config_validate(path: Path) -> tuple[bool, str, list[str]]:
     if not path.exists():
         return True, f"no config file at {path} — defaults will be used", []
     try:
-        with path.open("rb") as fh:
-            raw: dict[str, Any] = tomllib.load(fh)
-    except tomllib.TOMLDecodeError as exc:
-        return False, f"TOML parse error: {exc}", []
-    try:
+        raw = _read_toml(path)
         schema = _schema_version(raw, path)
     except ValueError as exc:
         return False, str(exc), []
@@ -437,11 +521,9 @@ def config_validate(path: Path) -> tuple[bool, str, list[str]]:
             ),
             [],
         )
-    try:
-        config = load_config(path)
-    except ValueError as exc:
-        return False, str(exc), []
-    errors = pipeline_errors(config)
+    config, problems = _parse_config(raw, path)
+    errors = [message for section in problems.values() for message in section]
+    errors += pipeline_errors(config)
     if errors:
         return False, "; ".join(errors), []
     return True, f"{path}: valid (schema_version={schema})", binding_shadow_warnings(config)
@@ -472,10 +554,14 @@ def pipeline_errors(config: PressConfig) -> list[str]:
 
 
 def _toml_key(key: str) -> str:
-    """Return *key* as a bare or double-quoted TOML key as needed."""
-    if all(c.isalnum() or c in "-_" for c in key):
+    """Return *key* as a bare or quoted TOML key as needed.
+
+    A bare key is non-empty and holds only ASCII letters, ASCII digits, ``_``
+    and ``-``; a quoted one follows the string rules (TOML 1.1.0, "Keys").
+    """
+    if key and all(c.isascii() and (c.isalnum() or c in "-_") for c in key):
         return key
-    return f'"{key}"'
+    return _toml_string(key)
 
 
 def _config_to_toml(config: PressConfig) -> str:
@@ -516,14 +602,22 @@ def config_reset(path: Path, *, key: str | None = None) -> bool:
         ``True`` if a backup was created, ``False`` if no previous file existed.
 
     Raises:
-        ValueError: When *key* is given and the existing file cannot be read —
-            resetting one section would otherwise wipe all the others.
-            Nothing is written in that case.
+        ValueError: When *key* is given and the existing file, or a value in
+            *another* section, cannot be read — rewriting the file would
+            otherwise lose it.  Nothing is written in that case.
     """
     if key is None:
         config = PressConfig()
     else:
-        existing = load_config(path)
+        try:
+            raw = _read_toml(path)
+        except FileNotFoundError:
+            raw = {}
+        existing, problems = _parse_config(raw, path)
+        if lost := [
+            message for name, found in problems.items() if name != key for message in found
+        ]:
+            raise ValueError(f"{path}: {'; '.join(lost)}")
         section = _SECTION_INDEX.get(key)
         config = existing if section is None else replace(existing, **{key: section.default()})
 

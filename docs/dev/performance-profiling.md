@@ -153,6 +153,10 @@ baseline: since the single-subparser change it builds the full parser (all
   an older build whose pipe name embeds a different `PROTOCOL_VERSION`, and
   the CLI then silently falls back to in-process), and confirm with
   `press trace on` that `transform=` is gone from the trace line.
+- hyperfine 2.0 changed the `--export-json` layout (`schema_version: 2`, for
+  example `results[i].summary.time_wall_clock.mean` instead of
+  `results[i].mean`) and removed `--time-unit`, `--sort` and `--reference`;
+  scripts written for 1.x need updating.
 - Without hyperfine, `Measure-Command { .venv\Scripts\python.exe -m press upper hello }`
   gives a single sample — repeat it and discard the first.
 
@@ -382,6 +386,11 @@ py-spy record --pid $daemonPid --duration 30 --format speedscope -o "$out\daemon
 py-spy top --pid $daemonPid                                    # live view
 ```
 
+If the daemon runs on Python 3.15+, that interpreter's
+`-m profiling.sampling dump -a $daemonPid` prints the same kind of one-shot stack
+dump without installing anything (same version and elevation rules as `attach`
+below).
+
 The daemon is idle most of the time and py-spy drops idle frames by default
 — but per its README, on Windows calls blocked on I/O are not yet recognised
 as idle, so the pipe server's thread waiting in `ConnectNamedPipe` shows up
@@ -479,7 +488,8 @@ measure different things.
 
 ## References
 
-Checked 2026-12-27.
+Checked 2026-12-27; hyperfine 2.0.0, `profiling.sampling` and
+`LowLevelKeyboardProc` re-read 2027-01-01.
 
 - CPython 3.15 — [`profiling`](https://docs.python.org/3.15/library/profiling.html),
   [`profiling.sampling`](https://docs.python.org/3.15/library/profiling.sampling.html),

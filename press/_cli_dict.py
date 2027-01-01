@@ -6,7 +6,7 @@ import argparse
 import sys
 from typing import TYPE_CHECKING
 
-from press._cli_helpers import _add_io_args, _run_transform
+from press._cli_helpers import _add_io_args, _run_transform, report_error
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -95,7 +95,10 @@ def _dict_handler(a: argparse.Namespace) -> int:
             return 0
 
         case "add":
-            add_entry(a.key, a.value, dict_path)
+            try:
+                add_entry(a.key, a.value, dict_path)
+            except ValueError as exc:
+                return report_error("dict add", exc)
             return 0
 
         case "remove":

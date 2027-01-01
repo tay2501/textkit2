@@ -46,8 +46,10 @@ def run_daemon(config_path: Path | None = None) -> None:
 
     _logs._setup_logging()
 
+    # One bad setting must not stop the daemon: it keeps that setting's default.
+    config_problems: list[str] = []
     with _logs.timed("startup.config_load"):
-        config = load_config(config_path)
+        config = load_config(config_path, on_problem=config_problems.append)
 
     mutex_handle = _lifecycle._acquire_mutex(timeout_ms=_MUTEX_WAIT_MS)
     if mutex_handle is None:
@@ -75,6 +77,8 @@ def run_daemon(config_path: Path | None = None) -> None:
         }
     )
     _logs._log.info("daemon started pid=%d version=%s", os.getpid(), _ver)
+    for problem in config_problems:
+        _logs._log.warning("config: %s; using the default", problem)
 
     work_queue: queue.Queue[tuple[str, ...]] = queue.Queue()
     dispatcher = CommandDispatcher(config)
@@ -100,6 +104,10 @@ def run_daemon(config_path: Path | None = None) -> None:
         pid_path.parent.mkdir(parents=True, exist_ok=True)
         pid_path.write_text(str(os.getpid()), encoding="utf-8")
         dispatcher.notify_startup()
+        if config_problems:
+            dispatcher.notify_error(
+                "config", "some settings are invalid and ignored; run 'press config validate'"
+            )
 
     def _on_quit() -> None:
         hm.stop()

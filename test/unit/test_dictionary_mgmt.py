@@ -95,8 +95,53 @@ class TestAddEntry:
         assert raw == "テーブル\tTABLE\r\n".encode()
         assert not raw.startswith(b"\xef\xbb\xbf")
 
+    @pytest.mark.parametrize("tail", [b"", b"\n", b"\r\n"])
+    def test_file_without_a_final_newline(self, tmp_path: Path, tail: bytes) -> None:
+        """Appending used to join the new entry onto a hand-edited last line."""
+        tsv = tmp_path / "dict.tsv"
+        tsv.write_bytes(b"a\t1" + tail)
+        add_entry("b", "2", tsv)
+        assert list_entries(tsv) == [("a", "1"), ("b", "2")]
+        assert b"\n\r\n" not in tsv.read_bytes()
+
+    @pytest.mark.parametrize(
+        ("key", "value"),
+        [
+            ("#k", "v"),
+            ("", "v"),
+            ("k", ""),
+            (" k", "v"),
+            ("k", "v "),
+            ("a\tb", "v"),
+            ("k", "v\tw"),
+            ("k", "v\nw"),
+            ("k\u2028l", "v"),
+        ],
+    )
+    def test_entry_that_would_not_read_back_is_refused(
+        self, tmp_path: Path, key: str, value: str
+    ) -> None:
+        tsv = tmp_path / "sub" / "dict.tsv"
+        with pytest.raises(ValueError, match="must be non-empty"):
+            add_entry(key, value, tsv)
+        assert not tsv.parent.exists()
+
 
 class TestRemoveEntry:
+    def test_removes_every_entry_of_a_repeated_key(self, tmp_path: Path) -> None:
+        """The last entry wins, so removing only the first left the key alive."""
+        tsv = tmp_path / "dict.tsv"
+        for key, value in (("k", "1"), ("a", "x"), ("k", "2")):
+            add_entry(key, value, tsv)
+        assert remove_entry("k", tsv) is True
+        assert list_entries(tsv) == [("a", "x")]
+
+    def test_removes_a_key_padded_with_spaces(self, tmp_path: Path) -> None:
+        tsv = tmp_path / "dict.tsv"
+        tsv.write_text("k \t 1\n", encoding="utf-8")
+        assert list_entries(tsv) == [("k", "1")]
+        assert remove_entry("k", tsv) is True
+
     def test_remove_existing_key(self, tmp_path: Path) -> None:
         tsv = tmp_path / "dict.tsv"
         tsv.write_text("a\t1\nb\t2\nc\t3\n", encoding="utf-8")

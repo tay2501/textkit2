@@ -138,7 +138,7 @@ jobs:
 
   # Skipped until the SignPath Foundation application is approved and the
   # repository variables/secrets are configured — see docs/dev/code-signing.md.
-  # Activation requires no workflow change: set the variables and re-run.
+  # Before setting them, make the workflow changes that page lists as open.
   sign-windows-exe:
     name: Sign Windows Executable (SignPath)
     runs-on: ubuntu-latest

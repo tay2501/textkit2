@@ -1,7 +1,7 @@
 # Daemon Usage
 
 > **Applies to:** daemon only. Install with the `daemon` extra
-> (`uv tool install '.[daemon]'`) or use the release `press.exe`.
+> (`uv tool install '.[daemon]'`); a release `press.exe` includes it ({doc}`install`).
 
 The daemon adds a tray icon and global hotkeys, so every transform in
 {doc}`transforms` works in any application without a terminal.

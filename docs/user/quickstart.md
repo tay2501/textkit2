@@ -4,7 +4,7 @@
 
 ## 1. Install
 
-See {doc}`install` (release `.exe`, or `uv tool install '.[daemon]'` from a clone).
+See {doc}`install` (`uv tool install '.[daemon]'` from a clone).
 
 ## 2. CLI — transform from a terminal
 

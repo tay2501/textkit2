@@ -90,9 +90,11 @@ application / process exclusion* in the endpoint agent — process-level
 trust is the mechanism security vendors themselves recommend for tool
 interoperability. press only reads/writes `%APPDATA%\press\`, a local
 named pipe between its own processes, and the clipboard; it makes no
-network connections. Every release publishes SHA-256 checksums
-(`SHA256SUMS.txt`) so you can verify the artifact you were given. Code
-signing via SignPath Foundation is set up but not yet active — see the
+network connections. Each release will carry SHA-256 checksums
+(`SHA256SUMS.txt`) and have its build provenance recorded as a GitHub
+attestation, so you can verify the artifact you were given ({doc}`install`);
+no release is published yet. Code signing via
+SignPath Foundation is prepared but not active — see the
 [code signing policy](../dev/code-signing.md).
 
 **On Defender-only machines (developers):** placing your repositories and

@@ -115,7 +115,10 @@ def _register_chain_commands(sub: _SubParsers) -> None:
 
     def _handler(a: argparse.Namespace) -> int:
         if a.list_pipelines:
-            return _list_pipelines()
+            try:
+                return _list_pipelines()
+            except ValueError as exc:
+                return report_error("chain", exc, quiet=a.quiet)
         if not a.steps:
             print("press chain: error: no steps given (see: press chain --help)", file=sys.stderr)
             return 2

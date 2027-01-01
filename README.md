@@ -1,7 +1,7 @@
 # press
 
 [![Python](https://img.shields.io/badge/python-3.13%20%7C%203.14%20%7C%203.15-blue)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
 [![CI](https://github.com/tay2501/textkit2/actions/workflows/ci.yml/badge.svg)](https://github.com/tay2501/textkit2/actions)
 
 Clipboard text transformer for Windows 11.
@@ -14,9 +14,10 @@ hotkeys in any application.
 
 ## Install
 
-Requires Windows 11, Python 3.13–3.15 and [uv](https://docs.astral.sh/uv/) — or no
-Python at all with the `press-windows-x64.zip` (a `press.exe` build) attached to each
-[GitHub Release](https://github.com/tay2501/textkit2/releases) (with `SHA256SUMS.txt`).
+Requires Windows 11, Python 3.13–3.15 and [uv](https://docs.astral.sh/uv/).
+A `press.exe` build that needs no Python will be attached to
+[GitHub Releases](https://github.com/tay2501/textkit2/releases) from the next
+release on; none is published yet, so install from source:
 
 ```bash
 git clone https://github.com/tay2501/textkit2.git
@@ -198,10 +199,10 @@ for how to read the timings.
 | [FAQ](docs/user/faq.md) · [EDR / slow PCs](docs/user/edr-environments.md) | Troubleshooting |
 | [Developer guide](docs/dev/index.md) · [Changelog](CHANGELOG.md) | Architecture, contributing, release notes |
 
-## Code signing
+## Code signing policy
 
-Free code signing is provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-This program will not transfer any information to other networked systems.
+Not active yet: no signed build has been released. Once the application is approved, free code signing is provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 See [docs/dev/code-signing.md](docs/dev/code-signing.md) for the full policy (committers, approvers, privacy).
 
 ## Support
@@ -210,4 +211,4 @@ If press saves you time, you can support it on [Ko-fi](https://ko-fi.com/Z8Z31J3
 
 ## License
 
-[MIT](LICENSE)
+[GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`)
