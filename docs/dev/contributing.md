@@ -120,7 +120,7 @@ Coverage must stay ≥ 76% (`fail_under` in `pyproject.toml`; `pytest-cov` enfor
 ## Building docs
 
 ```bash
-uv sync --group docs
+uv sync --all-extras --group docs   # without --all-extras the daemon extra is removed
 uv run sphinx-autobuild docs docs/_build/html   # live at http://127.0.0.1:8000
 uv run sphinx-build -b html docs docs/_build/html   # static build
 ```
@@ -128,7 +128,7 @@ uv run sphinx-build -b html docs docs/_build/html   # static build
 ## Building the Windows executable
 
 ```bash
-uv sync --group build
+uv sync --group build --extra daemon   # without the extra, the .exe has no daemon
 uv run pyinstaller --onedir --name press --distpath dist-exe --noconfirm \
   --collect-all press --collect-all jaconv --hidden-import argcomplete \
   press/__main__.py

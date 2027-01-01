@@ -191,8 +191,8 @@ immediately.
 ## Daemon delegation (named pipe)
 
 On EDR/DLP-monitored machines, `press <cmd>` is dominated not by the transform
-(≤2 ms) but by the file opens the interpreter makes while importing the
-transform module — each one inspected by the security agent.
+itself but by process start-up and the file opens the interpreter makes while
+importing — each one inspected by the security agent.
 
 When the daemon is running it already holds those modules in memory, so the CLI
 sends it the text over a per-user named pipe
@@ -215,24 +215,30 @@ press halfwidth
    stdout / clipboard
 ```
 
-Measured on Windows 11 with an `open` audit hook:
+Measured on 2027-01-01 on Windows 11 without an EDR agent, Python 3.15.3, with an
+`open` audit hook and the median wall clock of 15 runs (editable install with all
+extras, no dev tools, a stand-in pipe server). The absolute counts vary by install
+and Python version; compare the columns:
 
-| Command | Opens (delegated) | Opens (local) | Wall clock |
+| Command | Opens (delegated) | Opens (local) | Wall clock (delegated vs local) |
 |---|---|---|---|
-| `fix-encoding` | 55 | 155 | 100 ms vs 151 ms |
-| `halfwidth` | 55 | 56 | ~unchanged |
+| `fix-encoding` | 37 | 57 | 105 ms vs 140 ms |
+| `halfwidth` | 37 | 37 | 106 ms vs 98 ms |
+| `upper` | 37 | 28 | 106 ms vs 87 ms |
 
-Delegation flattens every command to the same bounded cost, and the heavier a
-command's imports, the more it saves.
+Delegation flattens every command to the same bounded cost. It pays off only for
+a command whose imports outweigh the pipe client's own (`ctypes`, `threading`,
+`json`); after the start-up trimming of 2026-10 and 2026-11, a light
+command is **slower** delegated. Hotkeys do not have this trade-off: they start no process.
 
 **Design constraints**, each load-bearing:
 
-- **The gate must be cheaper than the pipe.** `ctypes` + `threading` cost 8 file
-  opens; `pathlib` costs 20. So `try_delegate()` first `stat`s the daemon PID
+- **The gate must be cheaper than the pipe.** When delegation was added,
+  `ctypes` + `threading` cost 8 file opens and `pathlib` 20. So `try_delegate()` first `stat`s the daemon PID
   file and returns early when no daemon is listening, and `_pipe.py` re-derives
   that path without `pathlib`. A test pins the derivation to `press._paths` so
-  the duplication cannot drift. Without this gate, delegation made the
-  *no-daemon* path slower (54 → 61 opens) on exactly the machines it targets.
+  the duplication cannot drift. Without this gate, delegation would make the
+  *no-daemon* path slower on exactly the machines it targets.
 - **Fallback is always available.** No daemon, a stale PID file, a wedged daemon
   (2 s deadline), or a malformed reply all fall back to the in-process
   transform. `PRESS_NO_DAEMON=1` opts out entirely.
@@ -305,7 +311,7 @@ Measured on Windows 11. The interpreter and `press` rows were re-measured on
 |-----------|------|-------|
 | `uv run` process spawn | ~150 ms | Irreducible; use PyInstaller `--onedir` build to eliminate |
 | Python interpreter | ~40 ms | Irreducible |
-| `argcomplete` import | ~13 ms | Only when the shell-completion hook calls press (`_ARGCOMPLETE` set); skipped on a normal run |
+| `argcomplete` import | ~50 ms (alone, Python 3.14, 2027-01-01) | Only when the shell-completion hook calls press (`_ARGCOMPLETE` set); skipped on a normal run |
 | `argparse` import | ~15 ms | Standard library; every run needs it |
 | `press` package code | ~5 ms | Mostly the `press.commands` registry (~4 ms). A transform run builds one subparser and imports no `_cli_*` module (`_transform_parser()`); `--help`, `--version` and command groups build the full parser |
 | Any single transform module | 0.4–5 ms | Loaded lazily on first use |
@@ -315,22 +321,26 @@ The `transforms/__init__.py` PEP 562 `__getattr__` caches each symbol after firs
 so repeated calls within one process cost < 0.1 µs.
 
 With a daemon running, the transform module import disappears from the CLI's
-cost entirely — see [Daemon delegation](#daemon-delegation-named-pipe).
+cost, and the pipe client's imports take its place — see
+[Daemon delegation](#daemon-delegation-named-pipe).
 `test/perf/test_startup.py` enforces the file-open budget in CI.
 
 ### Transform throughput
 
-All figures are for 1 000 calls; typical clipboard input is 1–20 lines (< 1 ms for all transforms).
+Time of **one call** through `run_command()`, module already imported (best of 5
+`timeit` repeats, Python 3.14.11, 2027-01-01). Typical clipboard input is 1–20
+lines.
 
-| Transform | Input | Time / 1 000 calls |
+| Command | Input | Time per call |
 |-----------|-------|-------------------|
-| `to_snake_case` / `to_camel_case` | 3 000 lines | 5.4 ms |
-| `sort_lines` | 3 000 lines | 1.6 ms |
-| `dedupe_lines` | 3 000 lines | 0.3 ms |
-| `trim_lines` | 3 000 lines | 0.15 ms |
-| `collapse_whitespace` | 100 lines | 0.054 ms |
-| `to_crlf` | 100 lines | 0.014 ms |
-| `base64_encode` / `json_format` | 100 lines | < 0.01 ms |
+| `snake` / `camel` | 3 000 lines | 9–10 ms |
+| `sort` | 3 000 lines | 0.9 ms |
+| `dedupe` | 3 000 lines | 0.5 ms |
+| `trim` | 3 000 lines | 0.2 ms |
+| `collapse-whitespace` | 100 lines | 0.07 ms |
+| `crlf` | 100 lines | < 0.01 ms |
+| `base64-encode` | 100 lines | < 0.01 ms |
+| `json-format` | 20 objects | 0.01 ms |
 
 `case.py` uses module-level compiled regex patterns (`_RE_UPPER_SEQ`, `_RE_LOWER_UPPER`,
 `_RE_SPLIT`) — pre-compilation gives a 1.4× speedup over inline `re.sub(pattern_str, ...)`.

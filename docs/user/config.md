@@ -19,7 +19,7 @@ to reset one section, and `-y/--yes` to skip the question (required in a script,
 where stdin is not a terminal). `list`, `validate` and `reset` also take
 `--file PATH`; for `list` and `validate` the file must exist.
 
-### Invalid values
+## Invalid values
 
 A value of the wrong type or outside its allowed range (`wrap = "no"`,
 `chunk_size = 0`, `notify_level = "loud"`) is never used:
