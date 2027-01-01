@@ -10,13 +10,19 @@ security agent, so the cost scales with how heavy the command's imports are:
 CLI.
 
 A running daemon already holds those modules in memory.  The CLI hands it the
-work over a named pipe and skips the import, which flattens every command to
-the same bounded cost.  With no daemon the CLI transforms in-process exactly
-as before.  Nothing here changes observable behaviour — only who does the work.
+work over a named pipe and skips the import.  With no daemon the CLI
+transforms in-process exactly as before.  Nothing here changes observable
+behaviour — only who does the work.
+
+The client has a price of its own: ``json``, ``threading``, ``ctypes`` and the
+PID file are 12 file opens on Python 3.15.  Half of them (``ctypes`` and the
+PID file) serve the server identity check and cannot be trimmed away, while a
+light transform opens only two to eight files.  So the CLI delegates only the
+commands whose registry row sets ``delegate`` (:mod:`press.commands`).
 
 Import budget
 -------------
-This module is imported on every transform, so its body pulls in nothing
+This module is imported on every transform (for the trace marker path), so its body pulls in nothing
 beyond ``os``/``sys``.  ``json`` (4 file opens) is imported by the functions
 that encode or decode a message, i.e. only once delegation is attempted.
 ``ctypes`` and ``threading`` cost 8 file opens between them and are imported only after :func:`_daemon_may_be_running`
@@ -90,7 +96,7 @@ def _daemon_may_be_running() -> bool:
 
     A stat is far cheaper than the ctypes import a real pipe probe needs.  A
     stale PID file (daemon killed without cleanup) is not free, though: every
-    CLI run then pays the ctypes/threading imports (~14 file opens) plus one
+    delegating CLI run then pays the ctypes/threading imports (~14 file opens) plus one
     failed connect before the local fallback, until the file is removed.
     """
     return os.path.exists(daemon_pid_path())  # noqa: PTH110

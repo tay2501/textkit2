@@ -256,11 +256,93 @@ class TestBindingsMerge:
         assert config.hotkeys.bindings["shift+z"] == "undo"
         assert config.hotkeys.bindings["shift+d"] == "dict-reverse"
 
-    def test_unknown_notify_level_falls_back_to_the_default(self, tmp_path: Path) -> None:
-        cfg_file = tmp_path / "config.toml"
-        cfg_file.write_text('[ui]\nnotify_level = "loud"\n', encoding="utf-8")
 
-        assert load_config(cfg_file).ui.notify_level == UiConfig().notify_level
+class TestUnusableValues:
+    """A value of the wrong type or range is reported, never used."""
+
+    CASES = (
+        ('[sql_in]\nwrap = "no"\n', "[sql_in] wrap must be true or false, got 'no'"),
+        ("[sql_in]\nquote_char = 1\n", "[sql_in] quote_char must be a string, got 1"),
+        ('[trim]\ntrailing = "false"\n', "[trim] trailing must be true or false, got 'false'"),
+        ("[hold]\nmonitor_clipboard = 1\n", "[hold] monitor_clipboard must be true or false"),
+        ("[hotkeys]\nprefix = 5\n", "[hotkeys] prefix must be a string, got 5"),
+        ("[hotkeys]\nbindings = 5\n", "[hotkeys.bindings] must be a table, got 5"),
+        ("[hotkeys.bindings]\nw = 5\n", "[hotkeys.bindings] 'w' must be a string, got 5"),
+        ('[dictionary]\nfiles = "a.tsv"\n', "[dictionary] 'files' must be an array of strings"),
+        ("[dictionary]\nfiles = [1]\n", "[dictionary] 'files' must be an array of strings"),
+        ('[ui]\nnotify_level = "loud"\n', "[ui] notify_level must be one of 'off', 'success'"),
+        ("[type]\nmax_chars = [1]\n", "[type] max_chars must be an integer, got [1]"),
+        ("[type]\nmax_chars = true\n", "[type] max_chars must be an integer, got True"),
+        ("[type]\nmax_chars = 1.5\n", "[type] max_chars must be an integer, got 1.5"),
+        ("[type]\nchunk_size = 0\n", "[type] chunk_size must be 1 or more, got 0"),
+        ("[type]\nchunk_delay_ms = -1\n", "[type] chunk_delay_ms must be 0 or more, got -1"),
+        ('[type]\nnewline = "paste"\n', "[type] newline must be one of 'enter'"),
+        ('[pipelines]\np = "trim"\n', "[pipelines] 'p' must be an array of strings"),
+        ("trim = 1\n", "[trim] must be a table, got 1"),
+    )
+
+    @pytest.mark.parametrize(("toml", "message"), CASES)
+    def test_raises_without_a_problem_handler(
+        self, tmp_path: Path, toml: str, message: str
+    ) -> None:
+        cfg_file = tmp_path / "config.toml"
+        cfg_file.write_text(toml, encoding="utf-8")
+        with pytest.raises(ValueError) as info:
+            load_config(cfg_file)
+        assert message in str(info.value)
+        assert str(cfg_file) in str(info.value)
+
+    @pytest.mark.parametrize(("toml", "message"), CASES)
+    def test_handler_gets_the_problem_and_the_default_is_kept(
+        self, tmp_path: Path, toml: str, message: str
+    ) -> None:
+        """The daemon's path: a cosmetic typo must not stop it from starting."""
+        cfg_file = tmp_path / "config.toml"
+        cfg_file.write_text(toml, encoding="utf-8")
+        problems: list[str] = []
+        assert load_config(cfg_file, on_problem=problems.append) == PressConfig()
+        assert len(problems) == 1
+        assert message in problems[0]
+
+    @pytest.mark.parametrize(("toml", "message"), CASES)
+    def test_validate_fails(self, tmp_path: Path, toml: str, message: str) -> None:
+        cfg_file = tmp_path / "config.toml"
+        cfg_file.write_text(toml, encoding="utf-8")
+        ok, msg, warnings = config_validate(cfg_file)
+        assert ok is False
+        assert message in msg
+        assert warnings == []
+
+    def test_every_problem_is_reported_and_good_values_are_kept(self, tmp_path: Path) -> None:
+        cfg_file = tmp_path / "config.toml"
+        cfg_file.write_text(
+            '[sql_in]\nwrap = "x"\nquote_char = "`"\n[trim]\ntrailing = 1\n', encoding="utf-8"
+        )
+        problems: list[str] = []
+        config = load_config(cfg_file, on_problem=problems.append)
+        assert len(problems) == 2
+        assert config.sql_in == SqlInConfig(quote_char="`", wrap=False)
+
+    def test_section_reset_repairs_its_own_section(self, tmp_path: Path) -> None:
+        cfg_file = tmp_path / "config.toml"
+        cfg_file.write_text('[trim]\ntrailing = "x"\n[sql_in]\nwrap = true\n', encoding="utf-8")
+        config_reset(cfg_file, key="trim")
+        assert load_config(cfg_file) == PressConfig(sql_in=SqlInConfig(wrap=True))
+
+    def test_section_reset_does_not_drop_a_bad_value_elsewhere(self, tmp_path: Path) -> None:
+        cfg_file = tmp_path / "config.toml"
+        original = '[trim]\ntrailing = "x"\n'
+        cfg_file.write_text(original, encoding="utf-8")
+        with pytest.raises(ValueError, match="trailing"):
+            config_reset(cfg_file, key="ui")
+        assert cfg_file.read_text(encoding="utf-8") == original
+
+    def test_file_that_is_not_utf8(self, tmp_path: Path) -> None:
+        cfg_file = tmp_path / "config.toml"
+        cfg_file.write_bytes('[pipelines]\n"整形" = ["trim"]\n'.encode("cp932"))
+        assert config_validate(cfg_file)[0] is False
+        with pytest.raises(ValueError, match="Invalid TOML"):
+            load_config(cfg_file)
 
 
 # ---------------------------------------------------------------------------
@@ -334,7 +416,7 @@ class TestConfigValidate:
         cfg_file.write_text("not valid ][", encoding="utf-8")
         ok, msg, warnings = config_validate(cfg_file)
         assert ok is False
-        assert "parse error" in msg.lower()
+        assert "Invalid TOML" in msg
         assert warnings == []
 
     def test_future_schema_version_fails(self, tmp_path: Path) -> None:
@@ -477,6 +559,18 @@ class TestSectionRegistry:
             reloaded = load_config(cfg_file)
             assert getattr(reloaded, name) == getattr(PressConfig(), name)
 
+    @pytest.mark.parametrize("name", ["整形", "", '"', "\\", "a.b", "tab\t", "é", "²"])
+    def test_any_key_survives_a_roundtrip(self, tmp_path: Path, name: str) -> None:
+        """A bare key is ASCII only (TOML 1.1.0); one bad key broke the whole file."""
+        original = PressConfig(
+            hotkeys=HotkeysConfig(bindings=PressConfig().hotkeys.bindings | {name: "trim"}),
+            pipelines={name: ("trim",)},
+        )
+        cfg_file = tmp_path / "config.toml"
+        cfg_file.write_text(_config_to_toml(original), encoding="utf-8")
+        config_reset(cfg_file, key="ui")
+        assert load_config(cfg_file) == original
+
     def test_serialized_output_is_always_valid_toml(self) -> None:
         """Every section must survive the writer → tomllib round trip."""
         awkward = PressConfig(
@@ -523,18 +617,6 @@ class TestTypeConfig:
             20,
             "skip",
         )
-
-    def test_unknown_newline_mode_falls_back(self, tmp_path: Path) -> None:
-        """A cosmetic typo must not stop the daemon from starting."""
-        cfg_file = tmp_path / "config.toml"
-        cfg_file.write_text('[type]\nnewline = "paste"\n', encoding="utf-8")
-        assert load_config(cfg_file).type.newline == "enter"
-
-    def test_chunk_size_is_never_zero(self, tmp_path: Path) -> None:
-        """chunk_size = 0 would make range() step by zero and never send."""
-        cfg_file = tmp_path / "config.toml"
-        cfg_file.write_text("[type]\nchunk_size = 0\n", encoding="utf-8")
-        assert load_config(cfg_file).type.chunk_size == 1
 
     def test_partial_reset(self, tmp_path: Path) -> None:
         from press.config import config_reset
@@ -741,26 +823,3 @@ class TestConfigReset:
         config_reset(cfg_file, key="__invalid__")  # type: ignore[arg-type]
         reloaded = load_config(cfg_file)
         assert reloaded.sql_in.wrap is True  # unchanged
-
-
-class TestConfigValidateEdgeCases:
-    def test_valid_toml_with_internal_value_error(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """config_validate returns (False, …) when load_config raises ValueError."""
-        cfg_file = tmp_path / "config.toml"
-        cfg_file.write_text("schema_version = 1\n", encoding="utf-8")
-
-        import press.config as cfg_mod
-
-        original_load = cfg_mod.load_config
-
-        def _raise(_path: Path | None = None) -> PressConfig:
-            raise ValueError("simulated validation error")
-
-        monkeypatch.setattr(cfg_mod, "load_config", _raise)
-        ok, msg, warnings = config_validate(cfg_file)
-        assert ok is False
-        assert "simulated validation error" in msg
-        assert warnings == []
-        monkeypatch.setattr(cfg_mod, "load_config", original_load)

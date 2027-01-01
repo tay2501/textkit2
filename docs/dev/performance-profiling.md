@@ -30,9 +30,10 @@ somewhere you cannot explain.
 - **Warm up.** The first run after a change pays for `.pyc` compilation, the
   OS file cache, and the antivirus scan cache. Discard it (hyperfine
   `--warmup`), unless cold start is what you are measuring.
-- **Pin the code path.** A running daemon changes what the CLI does: with a
+- **Pin the code path.** A running daemon changes what the CLI does for
+  commands registered with `delegate=True` (only `fix-encoding` today): with a
   `press.pid` present the CLI delegates over the named pipe and skips the
-  transform import. Measure each path on purpose:
+  transform import. All other commands run in-process either way. Measure each path on purpose:
   `$env:PRESS_NO_DAEMON = "1"` forces the in-process path; a started daemon
   gives the delegated path. Point `%APPDATA%` at an empty directory
   (`$env:APPDATA = "$env:TEMP\press-perf"`) to keep leftover `press.pid`,
@@ -90,7 +91,7 @@ to stderr:
 ```console
 $ press trace on
 $ press upper hello
-HELLOpress: trace read=0.0ms delegate=0.0ms transform=2.6ms write=0.0ms
+HELLOpress: trace read=0.0ms transform=2.6ms write=0.0ms
 $ press trace off
 ```
 
@@ -100,7 +101,7 @@ directly.
 | Stage | What it covers |
 |---|---|
 | `read` | `_read_input()` — argument, stdin, or clipboard (including the `press.clipboard`/ctypes import) |
-| `delegate` | `try_delegate()` — PID-file stat, and with a daemon the client imports (ctypes, threading, json) and the pipe round trip (connect, server-PID check, request, response) |
+| `delegate` | only for commands registered with `delegate=True` (`fix-encoding`): `try_delegate()` — PID-file stat, and with a daemon the client imports (ctypes, threading, json) and the pipe round trip (connect, server-PID check, request, response) |
 | `transform` | in-process `run_command()`, **including the transform module's import** — in a one-shot CLI call that import is usually most of it; **absent** when delegation succeeded — the daemon logs that time as `transform.run` instead |
 | `write` | stdout; with `-C` also the undo snapshot (clipboard read, DPAPI encryption, file write) and the clipboard write |
 
@@ -142,7 +143,8 @@ baseline: since the single-subparser change it builds the full parser (all
 - `--prepare "<cmd>"` runs before *each* measured run, for cold-cache
   experiments. It always goes through a shell (`cmd.exe` on Windows), even
   with `-N`.
-- To compare delegated vs. in-process, the second table needs a daemon that
+- To compare delegated vs. in-process, measure `fix-encoding` (the only command
+  that delegates); the second table needs a daemon that
   the CLI really reaches: stop your everyday daemon first (the singleton
   mutex is per user, not per `%APPDATA%`, so a running one makes a new start
   report "already running" and nothing is delegated), start one from the
@@ -151,6 +153,10 @@ baseline: since the single-subparser change it builds the full parser (all
   an older build whose pipe name embeds a different `PROTOCOL_VERSION`, and
   the CLI then silently falls back to in-process), and confirm with
   `press trace on` that `transform=` is gone from the trace line.
+- hyperfine 2.0 changed the `--export-json` layout (`schema_version: 2`, for
+  example `results[i].summary.time_wall_clock.mean` instead of
+  `results[i].mean`) and removed `--time-unit`, `--sort` and `--reference`;
+  scripts written for 1.x need updating.
 - Without hyperfine, `Measure-Command { .venv\Scripts\python.exe -m press upper hello }`
   gives a single sample — repeat it and discard the first.
 
@@ -380,6 +386,11 @@ py-spy record --pid $daemonPid --duration 30 --format speedscope -o "$out\daemon
 py-spy top --pid $daemonPid                                    # live view
 ```
 
+If the daemon runs on Python 3.15+, that interpreter's
+`-m profiling.sampling dump -a $daemonPid` prints the same kind of one-shot stack
+dump without installing anything (same version and elevation rules as `attach`
+below).
+
 The daemon is idle most of the time and py-spy drops idle frames by default
 — but per its README, on Windows calls blocked on I/O are not yet recognised
 as idle, so the pipe server's thread waiting in `ConnectNamedPipe` shows up
@@ -469,7 +480,7 @@ press <commit> / CPython 3.15.0 / venv | press.exe / daemon off | on
 Windows 11 26300 / agents: [Microsoft Defender AV]
 hyperfine -N --warmup 3 --runs 30 "python -m press upper hello"
   before: 118.4 ms ± 3.1   after: 96.2 ms ± 2.8
-press trace (median of 20): read 0.0 / delegate 0.0 / transform 2.6 / write 0.0 ms
+press trace (median of 20): read 0.0 / transform 2.6 / write 0.0 ms
 ```
 
 Same machine, same procedure, before and after — otherwise the two numbers
@@ -477,7 +488,8 @@ measure different things.
 
 ## References
 
-Checked 2026-12-27.
+Checked 2026-12-27; hyperfine 2.0.0, `profiling.sampling` and
+`LowLevelKeyboardProc` re-read 2027-01-01.
 
 - CPython 3.15 — [`profiling`](https://docs.python.org/3.15/library/profiling.html),
   [`profiling.sampling`](https://docs.python.org/3.15/library/profiling.sampling.html),

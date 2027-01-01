@@ -157,19 +157,21 @@ def _register_transform_command(sub: _SubParsers, cmd: SimpleCommand | Parametri
         def _apply(text: str, **kw: Any) -> str:
             # A running daemon already has the transform module in memory.
             # Delegating skips importing it here — the file opens that
-            # endpoint security agents make expensive.
-            from press._pipe import try_delegate
+            # endpoint security agents make expensive.  The pipe client opens
+            # files too, so only the commands that save more than that do it.
+            if _cmd.delegate:
+                from press._pipe import try_delegate
 
-            if tracing:
-                import time
+                if tracing:
+                    import time
 
-                t0 = time.perf_counter()
-                delegated = try_delegate(_cmd.name, text, kw)
-                phases["delegate"] = time.perf_counter() - t0
-            else:
-                delegated = try_delegate(_cmd.name, text, kw)
-            if delegated is not None:
-                return delegated
+                    t0 = time.perf_counter()
+                    delegated = try_delegate(_cmd.name, text, kw)
+                    phases["delegate"] = time.perf_counter() - t0
+                else:
+                    delegated = try_delegate(_cmd.name, text, kw)
+                if delegated is not None:
+                    return delegated
             from press.commands import run_command
 
             if tracing:
@@ -195,9 +197,10 @@ def _register_transform_command(sub: _SubParsers, cmd: SimpleCommand | Parametri
 def _print_trace(phases: dict[str, float]) -> None:
     """Print a ``press trace on`` diagnostic line: one phase per stderr word.
 
-    Only phases the handler actually ran appear — e.g. ``transform=`` is
-    absent when delegation to a running daemon succeeded, since the daemon
-    already logged that timing itself (see ``press.daemon._logs.timed``).
+    Only phases the handler actually ran appear — ``delegate=`` only for a
+    command whose registry row sets ``delegate``, and ``transform=`` is absent
+    when delegation to a running daemon succeeded, since the daemon already
+    logged that timing itself (see ``press.daemon._logs.timed``).
     """
     parts = [
         f"{name}={phases[name] * 1000:.1f}ms"

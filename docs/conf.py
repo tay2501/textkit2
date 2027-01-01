@@ -3,7 +3,7 @@
 # -- Project information -------------------------------------------------------
 project = "press"
 author = "press contributors"
-copyright = "2026, press contributors"
+copyright = "2026-%Y, press contributors"  # Sphinx 8.1+ fills in %Y
 release = "0.5.0"
 
 # -- General configuration -----------------------------------------------------

@@ -136,6 +136,16 @@ class TestChainPipelines:
         assert "cleanup" in out
         assert "trim -> lf" in out
 
+    def test_list_with_an_invalid_config_fails_cleanly(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from press.__main__ import make_parser
+
+        args = make_parser().parse_args(["chain", "--list"])
+        with patch("press.config.load_config", side_effect=ValueError("bad value")):
+            assert args.func(args) == 1
+        assert "press chain: error: bad value" in capsys.readouterr().err
+
     def test_list_empty_reports_hint(self, capsys: pytest.CaptureFixture[str]) -> None:
         rc = self._invoke(["chain", "--list"], "", {})
         assert rc == 0

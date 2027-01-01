@@ -26,9 +26,11 @@ Errors print as `press <command>: error: <message>` and exit 1; a usage error
 out in full — `--trail` is not accepted for `--trailing`.
 
 ```{tip}
-When the daemon is running, transforms are delegated to it over a named pipe,
-which removes interpreter start-up cost on EDR-monitored PCs. Set
-`PRESS_NO_DAEMON=1` to force the CLI to transform in-process (troubleshooting).
+When the daemon is running, `fix-encoding` is handed to it over a named pipe
+instead of importing its large detection library. Every other transform runs in
+the CLI process, which is faster for them. The CLI process itself still has to
+start; only a hotkey avoids that. Set `PRESS_NO_DAEMON=1` to force
+`fix-encoding` in-process too ({doc}`edr-environments`).
 ```
 
 ## `chain` — several transforms in one pass

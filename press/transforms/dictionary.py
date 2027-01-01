@@ -3,6 +3,24 @@
 from pathlib import Path
 
 
+def parse_entry(line: str) -> tuple[str, str] | None:
+    """Return the ``(key, value)`` of one dictionary line, or ``None``.
+
+    The single definition of a dictionary entry, shared by the reader below
+    and by the file management in :mod:`press.dictionary`.  Blank lines, lines
+    beginning with ``#`` and lines without a value are not entries.  Outer
+    whitespace of both columns is dropped, because lookups strip the text too.
+    """
+    stripped = line.strip()
+    if stripped.startswith("#"):
+        return None
+    match stripped.split("\t"):
+        case [key, value, *_]:
+            return key.strip(), value.strip()
+        case _:
+            return None
+
+
 def load_tsv(path: Path | str) -> dict[str, str]:
     """Load a TSV dictionary file into a key/value mapping.
 
@@ -12,8 +30,8 @@ def load_tsv(path: Path | str) -> dict[str, str]:
     saving "UTF-8"), and LF / CR line endings are accepted — otherwise the
     first key would silently never match.
 
-    Lines beginning with ``#`` and blank lines are ignored. Only the first
-    two tab-separated columns are used; additional columns are ignored.
+    Lines that :func:`parse_entry` does not accept are ignored, as are columns
+    after the second.  The last entry of a repeated key wins.
     Raises FileNotFoundError if *path* does not exist.
     """
     resolved = Path(path)
@@ -23,15 +41,7 @@ def load_tsv(path: Path | str) -> dict[str, str]:
     except FileNotFoundError as exc:
         raise FileNotFoundError(f"Dictionary file not found: {resolved}") from exc
 
-    table: dict[str, str] = {}
-    for line in raw.splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        parts = stripped.split("\t")
-        if len(parts) >= 2:
-            table[parts[0]] = parts[1]
-    return table
+    return dict(entry for line in raw.splitlines() if (entry := parse_entry(line)) is not None)
 
 
 def dict_forward(text: str, table: dict[str, str]) -> str:

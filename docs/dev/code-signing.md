@@ -2,8 +2,11 @@
 
 ## Code signing policy
 
-Free code signing is provided by [SignPath.io](https://about.signpath.io/),
-certificate by [SignPath Foundation](https://signpath.org/).
+**Status (2027-01-01): not active.** No signed build has been released.
+
+Once the application is approved, free code signing is provided by
+[SignPath.io](https://about.signpath.io/), certificate by
+[SignPath Foundation](https://signpath.org/).
 
 - **Committers and reviewers**: [Repository collaborators](https://github.com/tay2501/textkit2/graphs/contributors)
 - **Approvers**: Repository owner ([tay2501](https://github.com/tay2501))
@@ -27,11 +30,13 @@ the `.toml.bak` that `config reset` leaves), dictionary, daemon log/PID/status f
 
 The release workflow (`.github/workflows/release.yml`) contains a
 `sign-windows-exe` job that submits the built executable to SignPath via
-[`signpath/github-action-submit-signing-request@v2`](https://github.com/SignPath/github-action-submit-signing-request).
+[`signpath/github-action-submit-signing-request`](https://github.com/SignPath/github-action-submit-signing-request)
+(v3, pinned by commit SHA; see SignPath's
+[GitHub documentation](https://docs.signpath.io/trusted-build-systems/github)).
 
 The job is **skipped automatically** until the SignPath Foundation
-application is approved and the repository is configured. No workflow change
-is needed at activation time.
+application is approved and the repository is configured. Three workflow changes
+are still needed before activation (see *Before applying* below).
 
 ### Activation checklist (after SignPath approval)
 
@@ -49,8 +54,8 @@ is needed at activation time.
    |---|---|
    | `SIGNPATH_API_TOKEN` | API token of the SignPath CI user |
 
-3. **SignPath project setup** — register this repository as the trusted build
-   system (GitHub connector) and create an artifact configuration matching the
+3. **SignPath project setup** — add the predefined trusted build system
+   *GitHub.com* to the organization, link it to the project, and create an artifact configuration matching the
    uploaded GitHub artifact (a ZIP produced by `actions/upload-artifact`
    containing `press-windows-x64.zip`):
 
@@ -69,13 +74,22 @@ is needed at activation time.
    </artifact-configuration>
    ```
 
-4. Push a release tag. The `sign-windows-exe` job now runs, and
-   `create-release` attaches the **signed** `press-windows-x64.zip`
+4. Push a release tag and **approve the signing request in SignPath**: the
+   Foundation requires a manual approval for every release. The
+   `sign-windows-exe` job then finishes, and `create-release` attaches the **signed** `press-windows-x64.zip`
    (checksums in `SHA256SUMS.txt` are computed from the signed artifact).
 
-### SignPath Foundation eligibility (verified 2026-07-09)
+### Before applying — SignPath Foundation conditions
 
-- OSI-approved license (MIT) ✅ / actively maintained ✅ / released artifacts ✅
-- All team members use MFA on GitHub (organization requirement)
-- "Code signing policy" is published on the project home page (README) and
-  this page — required wording per [signpath.org/terms](https://signpath.org/terms.html)
+Checked against [signpath.org/terms](https://signpath.org/terms.html) on 2027-01-01.
+
+| Condition | State |
+|---|---|
+| Already released in the form that should be signed | **Open** — no GitHub Release exists yet; publish an unsigned `press-windows-x64.zip` first |
+| OSI-approved license | Done — `AGPL-3.0-only`, stated in `LICENSE`, `pyproject.toml` and the README |
+| Product name and version set on every signed binary, and enforced | **Open** — `press.exe` is built without a version resource. Pass one with PyInstaller's [`--version-file`](https://pyinstaller.org/en/stable/usage.html) and add the metadata restrictions to the artifact configuration above |
+| Manual approval of every release | **Open** — the action waits 600 s by default and then fails the job, which also blocks `create-release`; raise `wait-for-completion-timeout-in-seconds` |
+| MFA for every team member, on GitHub **and** SignPath | To confirm when applying |
+| "Code signing policy" on the home page and the download/release pages | **Open** — the README, the install page and this page have it; `release.yml` must add a link to the release notes it generates. Switch the README and this page to SignPath's prescribed sentence on activation |
+| Verifiable reputation (required for executables) | **Open** — SignPath decides; there is no published release to show yet |
+| Actively maintained, functionality documented | Done |

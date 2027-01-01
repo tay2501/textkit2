@@ -1,13 +1,13 @@
 # press — Roadmap
 
-**Current version:** 0.5.0 (unreleased; last tag v0.3.0) — updated 2026-12-27
+**Current version:** 0.5.0 (unreleased; the only tag is v0.3.0, and no GitHub Release exists) — updated 2027-01-01
 **Status:** Beta (`Development Status :: 4 - Beta`)
 
 ---
 
 ## Completed
 
-| Phase | Highlights | Release |
+| Phase | Highlights | Version |
 |---|---|---|
 | Phase 1 | 20+ CLI transform commands (10 modules) | v0.1.0 |
 | Phase 2 | TSV dictionary lookup, clipboard clear | v0.1.0 |
@@ -30,7 +30,7 @@ Full list in [CHANGELOG.md](CHANGELOG.md) under *Unreleased*.
 - [x] `type` hotkey (`SendInput`), `press notify off/on`, `press trace on/off`
 - [x] New transforms: kana, hash, replace, count, slug, timestamps, markdown-table, number/reverse lines, strip-newlines, …; generators `genpass` / `uuid`
 - [x] Flags and aliases renamed to the de facto tools' spelling (GNU coreutils, grep/ripgrep, jq)
-- [x] Python 3.15 supported (CI lane, release `.exe`); `requires-python = ">=3.13,<3.16"`
+- [x] Python 3.15 supported (CI lane, release workflow); `requires-python = ">=3.13,<3.16"`
 
 ---
 
@@ -55,9 +55,10 @@ Implement the `test/perf/` suite so performance regressions are caught automatic
 Freeze the CLI and config interfaces, publish to PyPI, and ship documentation.
 
 - [ ] PyPI Trusted Publishing via `pypa/gh-action-pypi-publish` (no token required) — blocked: the name `press` is taken on PyPI by an unrelated project, so a distribution name must be chosen first
-- [ ] Activate SignPath code signing once the Foundation application is approved (`docs/dev/code-signing.md`)
+- [ ] Publish the first GitHub Release with an (unsigned) `press-windows-x64.zip` — SignPath Foundation accepts only projects already released in the form to be signed
+- [ ] Close the open conditions in `docs/dev/code-signing.md`, apply to SignPath Foundation, and activate code signing
 - [ ] Sphinx documentation site published to GitHub Pages (`uv sync --group docs`)
-- [ ] PowerShell tab completion via `Register-ArgumentCompleter` (README setup guide)
+- [ ] Tab completion setup guide, PowerShell included (argcomplete generates the script: `register-python-argcomplete --shell powershell press`; to be tested with `press`)
 - [ ] Bump `Development Status` classifier to `5 - Production/Stable`
 - [ ] Tag v1.0.0 and mark CLI + config schema as stable (no breaking changes without MAJOR bump)
 
@@ -71,8 +72,7 @@ Items that require user feedback or external dependencies before committing.
 - **Non-blocking daemon logging**: `QueueHandler` + `QueueListener` for hotkey-callback-safe log writes (Python logging cookbook pattern; avoids blocking the pynput OS thread on disk I/O).
 - **`deprecated=True` on `add_parser`/`add_argument`** (argparse, Python 3.13+) after v1.0.0 only: until then renames delete the old spelling outright (no production users yet).
 - **macOS / Linux support** — `pynput` already supports both; main blocker is `pystray` on Linux (AppIndicator dependency). Deferred to after v1.0.0.
-- **Python 3.16** — admitted only after an allow-failure CI lane and a real-hardware daemon check prove pystray/pynput work.
-- **PowerShell completion** — currently limited to bash/zsh/fish via `argcomplete`. Full PS7 support may require migrating to `typer` (pending startup-time measurement on HDD).
+- **Python 3.16** (beta 1 on 2027-05-04, final on 2027-10-05 per [PEP 826](https://peps.python.org/pep-0826/)) — admitted only after an allow-failure CI lane and a real-hardware daemon check prove pystray/pynput work.
 - **Additional transforms** — driven by real-world usage reports. Candidates: `rot13`, `wrap`.
 - **Plugin / user-script support** — allow `~/.config/press/plugins/*.py` to register custom transform commands.
 

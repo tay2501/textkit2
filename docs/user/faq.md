@@ -32,7 +32,7 @@ press tm -C > $null
 Each run prints one line like this:
 
 ```text
-press: trace read=1.2ms delegate=3.4ms write=0.5ms
+press: trace read=1.2ms transform=3.4ms write=0.5ms
 ```
 
 Copy every `press: trace …` line.
@@ -50,7 +50,8 @@ the time went into starting the process itself.
 ### 4. Compare with two features turned off
 
 ```powershell
-# Without the daemon (the CLI transforms the text itself)
+# Without the daemon (only matters if the slow command is fix-encoding;
+# the CLI transforms everything else itself anyway)
 $env:PRESS_NO_DAEMON = "1"
 (Measure-Command { press tm -C *> $null }).TotalMilliseconds
 Remove-Item Env:PRESS_NO_DAEMON
@@ -67,8 +68,9 @@ Remove-Item Env:PRESS_NO_UNDO
 press daemon logs --level debug
 ```
 
-Copy the lines from the time you reproduced the problem. They look like
-`pipe.serve elapsed_ms=…`.
+Copy the lines from the time you reproduced the problem. For
+`fix-encoding` they look like `pipe.serve elapsed_ms=…`; the other commands do
+not use the daemon when run from a terminal.
 
 ### 6. Turn tracing off
 
@@ -97,7 +99,7 @@ and include:
 
 | What you see | Likely cause |
 |---|---|
-| `delegate=` is about 2000 ms | The CLI waited for the daemon, gave up after its 2-second timeout and transformed the text itself |
+| `delegate=` is about 2000 ms (`fix-encoding` only) | The CLI waited for the daemon, gave up after its 2-second timeout and transformed the text itself |
 | The total time is much larger than the trace values | Process startup (Python start-up, security software scanning the files it opens) |
 | `write=` is large, or `PRESS_NO_UNDO=1` is clearly faster | Saving the undo snapshot before overwriting the clipboard |
 | `read=` is large | Another application is holding the clipboard, or security software inspects clipboard access |
@@ -107,12 +109,16 @@ For general tuning on PCs with security software, see
 
 ## Japanese text shows up garbled in PowerShell
 
-Windows PowerShell does not use UTF-8 for console I/O by default, so text
-piped into or out of `press` can come out as mojibake. Switch the session to
-UTF-8 (add these lines to your `$PROFILE` to make it permanent):
+Windows PowerShell 5.1 (`powershell.exe`) sends piped text to programs as ASCII,
+so Japanese arrives at `press` as `?`, and it reads their output in the console
+code page. Switch the session to UTF-8 (add these lines to your `$PROFILE` to
+make it permanent):
 
 ```powershell
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-[Console]::InputEncoding  = [System.Text.Encoding]::UTF8
-$env:PYTHONUTF8 = "1"
+$OutputEncoding           = [System.Text.UTF8Encoding]::new($false)   # text piped into press
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)   # text press prints
 ```
+
+PowerShell 7 (`pwsh`) already sends UTF-8; it needs only the second line, and
+only if the console code page is not UTF-8. The clipboard (`press <command> -C`)
+is not affected.

@@ -61,7 +61,14 @@ export in `press/transforms/__init__.py` are all wired automatically from
 4. Document the command in `docs/user/transforms.md`
 
 As with simple commands, everything else (CLI registration, aliases, daemon
-dispatch, pipe delegation, lazy exports) derives from the registry entry.
+dispatch, lazy exports) derives from the registry entry.
+
+Leave `delegate` unset unless the command imports a heavy package. It sends the
+CLI's work to a running daemon, which only pays off when the command's imports
+open more files than the pipe client's
+([why](architecture.md#daemon-delegation-named-pipe));
+`test/perf/test_startup.py` fails if a flagged command does not open fewer files
+that way.
 
 ### Rules that apply to every new or renamed command
 
@@ -120,7 +127,7 @@ Coverage must stay ≥ 76% (`fail_under` in `pyproject.toml`; `pytest-cov` enfor
 ## Building docs
 
 ```bash
-uv sync --group docs
+uv sync --all-extras --group docs   # without --all-extras the daemon extra is removed
 uv run sphinx-autobuild docs docs/_build/html   # live at http://127.0.0.1:8000
 uv run sphinx-build -b html docs docs/_build/html   # static build
 ```
@@ -128,7 +135,7 @@ uv run sphinx-build -b html docs docs/_build/html   # static build
 ## Building the Windows executable
 
 ```bash
-uv sync --group build
+uv sync --group build --extra daemon   # without the extra, the .exe has no daemon
 uv run pyinstaller --onedir --name press --distpath dist-exe --noconfirm \
   --collect-all press --collect-all jaconv --hidden-import argcomplete \
   press/__main__.py

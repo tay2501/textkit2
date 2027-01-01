@@ -1,7 +1,7 @@
 # Daemon Usage
 
 > **Applies to:** daemon only. Install with the `daemon` extra
-> (`uv tool install '.[daemon]'`) or use the release `press.exe`.
+> (`uv tool install '.[daemon]'`); a release `press.exe` includes it ({doc}`install`).
 
 The daemon adds a tray icon and global hotkeys, so every transform in
 {doc}`transforms` works in any application without a terminal.
@@ -105,10 +105,13 @@ off. Details: {doc}`hotkeys`.
 
 ## CLI delegation
 
-While the daemon runs, `press <transform>` in a terminal is sent to it over a
-per-user named pipe (owner-only ACL, server PID verified). The transform then
-runs in the already-warm daemon — the main speed-up on EDR-monitored PCs.
-`PRESS_NO_DAEMON=1` turns delegation off.
+While the daemon runs, `press fix-encoding` in a terminal is sent to it over a
+per-user named pipe (owner-only ACL, server PID verified) and runs in the
+already-warm daemon, which saves importing a large library. All other transforms
+run in the CLI process with or without the daemon: they are so light that the
+pipe would cost more than it saves. The output is the same either way. Hotkeys
+are the bigger gain, because they start no process at all
+({doc}`edr-environments`). `PRESS_NO_DAEMON=1` turns delegation off.
 
 ## Diagnostics
 

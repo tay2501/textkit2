@@ -19,6 +19,23 @@ to reset one section, and `-y/--yes` to skip the question (required in a script,
 where stdin is not a terminal). `list`, `validate` and `reset` also take
 `--file PATH`; for `list` and `validate` the file must exist.
 
+## Invalid values
+
+A value of the wrong type or outside its allowed range (`wrap = "no"`,
+`chunk_size = 0`, `notify_level = "loud"`) is never used:
+
+| Where | What happens |
+|---|---|
+| `press config validate` | Lists every invalid value, exits 1 |
+| Other CLI commands that read the file (`config list`, `dict`, `chain` with a pipeline) | Stop with the same message, exit 1 |
+| Daemon | Starts with the default for that setting, writes a warning to `daemon.log` and shows a tray notification |
+
+A file that is not valid TOML stops the daemon too. Sections and keys that press
+does not know are ignored.
+
+`press config reset --section NAME` repairs a section with an invalid value. It
+refuses while *another* section has one, because rewriting the file would lose it.
+
 ## Full example
 
 ```toml
@@ -143,15 +160,14 @@ instead of by `Ctrl+V` (hotkey-only — see {doc}`hotkeys`).
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `max_chars` | int | `2000` | Refuse longer clipboards. Typing is visible and interruptible, so this is a guard rail |
-| `chunk_size` | int | `200` | Key events per `SendInput` call. Lower it if a slow application drops characters |
-| `chunk_delay_ms` | int | `5` | Pause between chunks, giving the target's message queue time to drain |
+| `max_chars` | int, 0 or more | `2000` | Refuse longer clipboards. Typing is visible and interruptible, so this is a guard rail |
+| `chunk_size` | int, 1 or more | `200` | Key events per `SendInput` call. Lower it if a slow application drops characters |
+| `chunk_delay_ms` | int, 0 or more | `5` | Pause between chunks, giving the target's message queue time to drain |
 | `newline` | string | `"enter"` | What a line break becomes: `"enter"` an Enter press, `"unicode"` a literal `U+000A`, `"skip"` nothing |
 
 ```{note}
 Set `newline = "unicode"` or `"skip"` if you mostly paste into a chat client —
-with `"enter"`, a multi-line clipboard **sends** each line. An unrecognised
-value falls back to `"enter"` rather than stopping the daemon.
+with `"enter"`, a multi-line clipboard **sends** each line.
 ```
 
 ### `[pipelines]` *(both)*
