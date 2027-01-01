@@ -86,7 +86,7 @@ Checked against [signpath.org/terms](https://signpath.org/terms.html) on 2027-01
 | Condition | State |
 |---|---|
 | Already released in the form that should be signed | **Open** — no GitHub Release exists yet; publish an unsigned `press-windows-x64.zip` first |
-| OSI-approved license | **Open** — `pyproject.toml` and the README say MIT, but the `LICENSE` file is the AGPL-3.0 text. Both are OSI-approved; the project must state one |
+| OSI-approved license | Done — `AGPL-3.0-only`, stated in `LICENSE`, `pyproject.toml` and the README |
 | Product name and version set on every signed binary, and enforced | **Open** — `press.exe` is built without a version resource. Pass one with PyInstaller's [`--version-file`](https://pyinstaller.org/en/stable/usage.html) and add the metadata restrictions to the artifact configuration above |
 | Manual approval of every release | **Open** — the action waits 600 s by default and then fails the job, which also blocks `create-release`; raise `wait-for-completion-timeout-in-seconds` |
 | MFA for every team member, on GitHub **and** SignPath | To confirm when applying |

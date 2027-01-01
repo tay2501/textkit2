@@ -1,7 +1,7 @@
 # press
 
 [![Python](https://img.shields.io/badge/python-3.13%20%7C%203.14%20%7C%203.15-blue)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
 [![CI](https://github.com/tay2501/textkit2/actions/workflows/ci.yml/badge.svg)](https://github.com/tay2501/textkit2/actions)
 
 Clipboard text transformer for Windows 11.
@@ -212,4 +212,4 @@ If press saves you time, you can support it on [Ko-fi](https://ko-fi.com/Z8Z31J3
 
 ## License
 
-[MIT](LICENSE)
+[GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`)
